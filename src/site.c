@@ -225,6 +225,12 @@ site_t *site_load(const char *path) {
 	site_load_file(site, path);
 
 	// TODO : second pass
+	utils_vector_typed_foreach (source_t, source, &site->sources) {
+		if (!source) {
+			error("sources must have a name");
+			exit(1);
+		}
+	}
 
 	return site;
 }
@@ -323,6 +329,54 @@ void site_free(site_t *site) {
 	string_vector_destroy(&site->imports);
 	string_vector_destroy(&site->included_files);
 	free(site);
+}
+
+source_t *site_get_source(site_t *site, const char *name) {
+	utils_vector_typed_foreach (source_t, source, &site->sources) {
+		if (!strcmp(source->name, name)) {
+			return source;
+		}
+	}
+	return NULL;
+}
+
+package_t *site_get_package(site_t *site, const char *name) {
+	utils_vector_typed_foreach (package_t, package, &site->packages) {
+		if (!strcmp(package->name, name)) {
+			return package;
+		}
+	}
+	return NULL;
+}
+
+option_def_t *site_get_option_def(site_t *site, const char *name) {
+	utils_vector_typed_foreach (option_def_t, option_def, &site->options) {
+		if (!strcmp(option_def->name, name)) {
+			return option_def;
+		}
+	}
+	return NULL;
+}
+
+build_system_t *site_get_build_system(site_t *site, const char *name) {
+	utils_vector_typed_foreach (build_system_t, build_system, &site->build_systems) {
+		if (!strcmp(build_system->name, name)) {
+			return build_system;
+		}
+	}
+	return NULL;
+}
+
+const char *site_get_repository_url(site_t *site, const char *repository_name) {
+	// maybee it's direcly an url
+	if (strchr(repository_name, '/')) return repository_name;
+
+	utils_vector_typed_foreach (repository_t, repository, &site->repositories) {
+		if (!strcmp(repository->name, repository_name)) {
+			return repository->url;
+		}
+	}
+	return NULL;
 }
 
 char *site_expand_string(site_t *site, const char *value) {

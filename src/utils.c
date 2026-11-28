@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <unistd.h>
 
 static void oom(void) {
 	error("out of memory");
@@ -42,4 +43,11 @@ int file_exist(const char *path) {
 		return 1;
 	}
 	return 0;
+}
+
+void change_cwd(const char *path) {
+	if (chdir(path) < 0) {
+		error("%s : %s", path, strerror(errno));
+		exit(1);
+	}
 }

@@ -22,7 +22,7 @@ static parser_table_t config_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_TABLE("config", 0 /* the wole table itself*/, &config_desc_table),
 );
 
-config_t *config_load(const char *path) {
+config_t *config_parse(const char *path) {
 	config_t *config = xzalloc(sizeof(config_t));
 
 	toml_error_t toml_error;
@@ -43,11 +43,25 @@ config_t *config_load(const char *path) {
 		exit(1);
 	}
 
+	return config;
+}
+
+void config_load(config_t *config) {
 	char site_path[PATH_MAX];
 	snprintf(site_path, sizeof(site_path), "%s/site.toml", config->site_dir);
 	config->site = site_load(site_path);
 
-	return config;
+	if (config->repository) {
+		config->repository_url = site_get_repository_url(config->site, config->repository);
+		if (!config->repository_url) {
+			error("invalid repository '%s'", config->repository);
+			exit(1);
+		}
+	} else if (config->site->repositories.count > 0) {
+		// by default pick the first one
+		repository_t *repo = utils_vector_at(&config->site->repositories, 0);
+		config->repository_url = repo->url;
+	}
 }
 
 config_t *config_create(const char *site_dir) {
@@ -87,4 +101,41 @@ void config_free(config_t *config) {
 	free(config->site_dir);
 	free(config->repository);
 	free(config);
+}
+
+void config_set_site_dir(config_t *config, const char *site_dir) {
+	free(config->site_dir);
+	config->site_dir = xstrdup(site_dir);
+}
+
+void config_set_repository(config_t *config, const char *repository) {
+	// check if it's a valid repo
+	config->repository_url = site_get_repository_url(config->site, repository);
+	if (!config->repository_url) {
+		error("invalid repository '%s'", repository);
+		exit(1);
+	}
+
+	free(config->repository);
+	config->repository = xstrdup(repository);
+}
+
+void config_set_option(config_t *config, const char *name, const char *value) {
+	utils_vector_typed_foreach (option_t, option, &config->options) {
+		if (strcmp(option->name, name)) continue;
+		free(option->value);
+		option->value = xstrdup(value);
+		return;
+	}
+
+	// check if it's a valid option
+	if (!site_get_option_def(config->site, name)) {
+		warning("uknown option '%s'", name);
+	}
+
+	option_t option = {
+		.name  = xstrdup(name),
+		.value = xstrdup(value),
+	};
+	utils_vector_push_back(&config->options, &option);
 }

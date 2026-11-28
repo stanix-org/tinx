@@ -130,6 +130,7 @@ typedef struct config {
 	site_t *site;
 	char *site_dir;
 	char *repository;
+	const char *repository_url;
 } config_t;
 
 typedef struct plan_action {
@@ -198,10 +199,19 @@ void parser(parser_table_t *rules, void *ptr, toml_table_t *table);
 
 site_t *site_load(const char *path);
 void site_free(site_t *site);
+source_t *site_get_source(site_t *site, const char *name);
+package_t *site_get_package(site_t *site, const char *name);
+build_system_t *site_get_build_system(site_t *site, const char *name);
+option_def_t *site_get_option_def(site_t *site, const char *name);
+const char *site_get_repository_url(site_t *site, const char *repository_name);
 char *site_expand_string(site_t *site, const char *value);
 
-config_t *config_load(const char *path);
+config_t *config_parse(const char *path);
+void config_load(config_t *config);
 config_t *config_create(const char *site_dir);
+void config_set_site_dir(config_t *config, const char *site_dir);
+void config_set_repository(config_t *config, const char *repository);
+void config_set_option(config_t *config, const char *name, const char *value);
 void config_write(config_t *config, const char *path);
 void config_free(config_t *config);
 
@@ -218,5 +228,6 @@ void *xmalloc(size_t size);
 void *xzalloc(size_t size);
 FILE *xfopen(const char *path, const char *mode);
 int file_exist(const char *path);
+void change_cwd(const char *path);
 
 #endif
