@@ -201,6 +201,7 @@ void site_free(site_t *site);
 char *site_expand_string(site_t *site, const char *value);
 
 config_t *config_load(const char *path);
+config_t *config_create(const char *site_dir);
 void config_write(config_t *config, const char *path);
 void config_free(config_t *config);
 
@@ -216,5 +217,6 @@ char *xstrdup(const char *str);
 void *xmalloc(size_t size);
 void *xzalloc(size_t size);
 FILE *xfopen(const char *path, const char *mode);
+int file_exist(const char *path);
 
 #endif
