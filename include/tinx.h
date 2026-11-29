@@ -70,20 +70,21 @@ struct build_system {
 #define PACKAGE_TOOL 1
 #define PACKAGE_HOST 2
 
-#define ACTION_FETCH_SOURCE   1
-#define ACTION_PATCH_SOURCE   2
-#define ACTION_PREPARE_SOURCE 3
-#define ACTION_CLEAN_SOURCE   4
+#define ACTION_FETCH      1
+#define ACTION_CHECKOUT   2
+#define ACTION_PATCH      3
+#define ACTION_PREPARE    4
+#define ACTION_CLEAN      5
 
-#define ACTION_CONFIGURE   5
-#define ACTION_BUILD       6
-#define ACTION_INSTALL     7
-#define ACTION_PACKAGE     8
-#define ACTION_REMOVE      9
-#define ACTION_CLEAN_BUILD 10
-#define ACTION_PULL        11
+#define ACTION_CONFIGURE   6
+#define ACTION_BUILD       7
+#define ACTION_INSTALL     8
+#define ACTION_PACKAGE     9
+#define ACTION_REMOVE      10
+#define ACTION_CLEAN_BUILD 11
+#define ACTION_PULL        12
 
-#define ACTION_RUN         12
+#define ACTION_RUN         13
 
 typedef struct option_def {
 	char *name;
@@ -118,14 +119,16 @@ typedef struct config {
 	utils_vector_t options;
 	site_t *site;
 	char *site_dir;
+	char *source_dir;
 	char *repository;
 	const char *repository_url;
 } config_t;
 
 typedef struct plan_action {
-	char *name;
+	char *subject;
 	int action;
-	utils_vector_t command;
+	size_t commands_count;
+	utils_vector_t *commands;
 } plan_action_t;
 
 typedef struct plan {
@@ -204,10 +207,15 @@ void config_set_option(config_t *config, const char *name, const char *value);
 void config_write(config_t *config, const char *path);
 void config_free(config_t *config);
 
-plan_t *plan_generate(config_t *config, int action, utils_vector_t names);
+plan_t *plan_create(void);
+int plan_add_action(plan_t *plan, config_t *config, int action, const char *subject, utils_vector_t *commands, size_t commands_count);
+int plan_add_command(plan_t *plan, config_t *config, int action, const char *subject, const char *command, ...);
+int plan_add_commands(plan_t *plan, config_t *config, int action, const char *subject, const char *commands, ...);
+int plan_add_source(plan_t *plan, config_t *config, source_t *source, int action);
+int plan_add_package(plan_t *plan, config_t *config, package_t *package, int action);
+void plan_print(plan_t *plan);
 int plan_execute(plan_t *plan);
 void plan_free(plan_t *plan);
-
 
 // utilities
 void error(const char *fmt, ...);
@@ -218,5 +226,11 @@ void *xzalloc(size_t size);
 FILE *xfopen(const char *path, const char *mode);
 int file_exist(const char *path);
 void change_cwd(const char *path);
+const char *get_basename(const char *path);
+const char *get_dirname(char *buf, size_t buf_size, const char *path);
+void string_vector_init(utils_vector_t *vector);
+void string_vector_push_back(utils_vector_t *vector, char *str);
+void string_vector_destroy(utils_vector_t *vector);
+void string_vector_copy(utils_vector_t *dest, utils_vector_t *src);
 
 #endif

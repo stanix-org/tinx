@@ -97,6 +97,11 @@ int main(int argc, char **argv) {
 		return init(config);
 	} else if (!strcmp(command, "check")) {
 		return check(config);
+	} else if (!strcmp(command, "test")) {
+		plan_t *plan = plan_create();
+		plan_add_source(plan, config, site_get_source(config->site, "sdl3"), ACTION_PREPARE);
+		plan_print(plan);
+		plan_execute(plan);
 	}
 
 	printf("author is %s\n", config->site->author.name);

@@ -11,15 +11,17 @@ static parser_table_t option_table = PARSER_DEFINE_TABLE(
 static parser_table_t config_desc_table = PARSER_DEFINE_TABLE(
 	NULL,
 	sizeof(config_t),
-	PARSER_FIELD_STRING("site_directory", offsetof(config_t, site_dir)),
-	PARSER_FIELD_STRING("repository",     offsetof(config_t, repository)),
-	PARSER_FIELD_ARRAY("options",         offsetof(config_t, options), PARSER_TABLE(&option_table)),
+	PARSER_FIELD_STRING("site_directory",   offsetof(config_t, site_dir)),
+	PARSER_FIELD_STRING("repository",       offsetof(config_t, repository)),
+	PARSER_FIELD_STRING("source_directory", offsetof(config_t, source_dir)),
+	PARSER_FIELD_STRING("source_dir",       offsetof(config_t, source_dir)),
+	PARSER_FIELD_ARRAY("options",           offsetof(config_t, options), PARSER_TABLE(&option_table)),
 );
 
 static parser_table_t config_table = PARSER_DEFINE_TABLE(
 	NULL,
 	sizeof(config_t),
-	PARSER_FIELD_TABLE("config", 0 /* the wole table itself*/, &config_desc_table),
+	PARSER_FIELD_TABLE("config", 0 /* the wole table itself */, &config_desc_table),
 );
 
 config_t *config_parse(const char *path) {
@@ -41,6 +43,13 @@ config_t *config_parse(const char *path) {
 	if (!config->site_dir) {
 		error("%s : config file must have a site_directory", path);
 		exit(1);
+	}
+
+	if (!config->source_dir) {
+		char buf[PATH_MAX];
+		char source_dir[PATH_MAX];
+		snprintf(source_dir, sizeof(source_dir), "%s/src", get_dirname(buf, sizeof(buf), path));
+		config->source_dir = xstrdup(source_dir);
 	}
 
 	return config;

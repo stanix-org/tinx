@@ -3,21 +3,6 @@
 #include <stdlib.h>
 #include <limits.h>
 
-static void string_vector_init(utils_vector_t *vector) {
-	utils_vector_init(vector, sizeof(char*));
-}
-
-static void string_vector_push_back(utils_vector_t *vector, char *str) {
-	utils_vector_push_back(vector, (char*[]){str});
-}
-
-static void string_vector_destroy(utils_vector_t *vector) {
-	utils_vector_typed_foreach (char *, str, vector) {
-		free(*str);
-	}
-	utils_vector_destroy(vector);
-}
-
 static void source_constructor(void *ptr) {
 	source_t *source = ptr;
 	string_vector_init(&source->build_dependencies_names);
