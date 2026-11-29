@@ -237,11 +237,12 @@ static int site_check_source(site_t *site, source_t *source) {
 		return -1;
 	}
 
+	int ret = 0;
 	switch (source->type) {
 	case SOURCE_GIT:
 		if (!source->commit && !source->tag) {
 			error("neither commit nor tag specified for source '%s'", source->name);
-			return -1;
+			ret = -1;
 		}
 		break;
 	case SOURCE_TAR:
@@ -256,11 +257,69 @@ static int site_check_source(site_t *site, source_t *source) {
 		package_t *build_dependency = site_get_package(site, *build_dependency_name);
 		if (!build_dependency) {
 			error("unknown package '%s' as build dependency for source '%s'", *build_dependency_name, source->name);
-			return -1;
+			ret = -1;
+			continue;
 		}
 		utils_vector_push_back(&source->build_dependencies, &build_dependency);
 	}
-	return 0;
+	return ret;
+}
+
+static int site_check_package(site_t *site, package_t *package) {
+	if (!package->name) {
+		error("packages must have a name");
+		return -1;
+	}
+
+	int ret = 0;
+	if (package->build_system_name) {
+		package->build_system = site_get_build_system(site, package->build_system_name);
+		if (!package->build_system) {
+			error("unknown build system '%s' for package '%s'", package->name);
+			ret = -1;
+		}
+	}
+
+	utils_vector_typed_foreach (char *, build_dependency_name, &package->build_dependencies_names) {
+		package_t *build_dependency = site_get_package(site, *build_dependency_name);
+		if (!build_dependency) {
+			error("unknown package '%s' as build dependency for package '%s'", *build_dependency_name, package->name);
+			ret = -1;
+			continue;
+		}
+		utils_vector_push_back(&package->build_dependencies, &build_dependency);
+	}
+
+	utils_vector_typed_foreach (char *, dependency_name, &package->dependencies_names) {
+		package_t *dependency = site_get_package(site, *dependency_name);
+		if (!dependency) {
+			error("unknown package '%s' as dependency for package '%s'", *dependency_name, package->name);
+			ret = -1;
+			continue;
+		}
+		utils_vector_push_back(&package->dependencies, &dependency);
+	}
+	return ret;
+}
+
+static int site_check_build_system(site_t *site, build_system_t *build_system) {
+	if (!build_system->name) {
+		error("build_systems must have a name");
+		return -1;
+	}
+
+	int ret = 0;
+
+	utils_vector_typed_foreach (char *, build_dependency_name, &build_system->build_dependencies_names) {
+		build_system_t *build_dependency = site_get_build_system(site, *build_dependency_name);
+		if (!build_dependency) {
+			error("unknown package '%s' as build dependency for build_system '%s'", *build_dependency_name, build_system->name);
+			ret = -1;
+			continue;
+		}
+		utils_vector_push_back(&build_system->build_dependencies, &build_dependency);
+	}
+	return ret;
 }
 
 site_t *site_load(const char *path) {
@@ -276,10 +335,16 @@ site_t *site_load(const char *path) {
 
 	site_load_file(site, path);
 
-	// TODO : second pass
+	// TODO : check the build systems
 	int ret = 0;
 	utils_vector_typed_foreach (source_t, source, &site->sources) {
 		if (site_check_source(site, source) < 0) ret = -1;
+	}
+	utils_vector_typed_foreach (package_t, package, &site->packages) {
+		if (site_check_package(site, package) < 0) ret = -1;
+	}
+	utils_vector_typed_foreach (build_system_t, build_system, &site->build_systems) {
+		if (site_check_build_system(site, build_system) < 0) ret = -1;
 	}
 
 	if (ret == -1) exit(1);
