@@ -1,0 +1,23 @@
+#!/bin/sh
+
+# install dependencies, as simple as that
+
+has_tool () {
+	"$@" --version > /dev/null 2> /dev/null
+}
+
+has_tool git  || (echo "git is required" && exit 1)
+has_tool make || (echo "make is required" && exit 1)
+
+set -e
+
+for LIB in libutils libtoml ; do
+	rm -fr "$LIB-build" "$LIB"
+	git clone "https://github.com/stanix-org/$LIB"
+	mkdir -p "$LIB-build"
+	cd "$LIB-build"
+	"../$LIB/configure"
+	make -j$(nproc || echo 1)
+	make install
+	cd ..
+done
