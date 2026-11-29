@@ -10,6 +10,27 @@ void help(void) {
 	puts("check                    : check if the build directory and site are valid");
 }
 
+static int init(config_t *config) {
+	config_write(config, "config.toml");
+	return 0;
+}
+
+static int check(config_t *config) {
+	// the parser already checked a lot of stuff
+	int ret = 0;
+	
+	// check patches
+	utils_vector_typed_foreach (source_t, source, &config->site->sources) {
+		utils_vector_typed_foreach (char *, patch_path, &source->patches) {
+			if (!file_exist(*patch_path)) {
+				error("patch '%s' of source '%s' does not exist", *patch_path, source->name);
+				ret = 1;
+			}
+		}
+	}
+	return ret;
+}
+
 int main(int argc, char **argv) {
 	int reinit = 0;
 	int i = 1;
@@ -73,11 +94,9 @@ int main(int argc, char **argv) {
 	if (repository) config_set_repository(config, repository);
 
 	if (!strcmp(command, "init")) {
-		config_write(config, "config.toml");
-		return 0;
+		return init(config);
 	} else if (!strcmp(command, "check")) {
-		// if we've reached this point it's valid
-		return 0;
+		return check(config);
 	}
 
 	printf("author is %s\n", config->site->author.name);

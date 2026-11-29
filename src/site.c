@@ -73,6 +73,13 @@ static parser_table_t source_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_TABLE("author",         offsetof(site_t, author), &author_table),
 	PARSER_FIELD_STRING("version",       offsetof(source_t, version)),
 	PARSER_FIELD_STRING("revision",      offsetof(source_t, revision)),
+	PARSER_FIELD_STRING("directory",     offsetof(source_t, dir)),
+	PARSER_FIELD_STRING("git",           offsetof(source_t, git)),
+	PARSER_FIELD_STRING("tag",           offsetof(source_t, tag)),
+	PARSER_FIELD_STRING("commit",        offsetof(source_t, commit)),
+	PARSER_FIELD_STRING("tar",           offsetof(source_t, tar)),
+	PARSER_FIELD_STRING("ftp",           offsetof(source_t, ftp)),
+	PARSER_FIELD_STRING("hash",          offsetof(source_t, hash)),
 	PARSER_FIELD_STRING_ARRAY("prepare", offsetof(source_t, prepare)),
 	PARSER_FIELD_STRING_ARRAY("patches", offsetof(source_t, patches)),
 	PARSER_FIELD_STRING_ARRAY("build_dependencies", offsetof(source_t, build_dependencies_names)),
@@ -211,6 +218,51 @@ static void site_load_file(site_t *site, const char *path) {
 	string_vector_destroy(&imports);
 }
 
+static int site_check_source(site_t *site, source_t *source) {
+	if (!source->name) {
+		error("sources must have a name");
+		return -1;
+	}
+
+	if (source->dir) {
+		source->type = SOURCE_DIR;
+	} else if (source->git) {
+		source->type = SOURCE_GIT;
+	} else if (source->tar) {
+		source->type = SOURCE_TAR;
+	} else if (source->ftp) {
+		source->type = SOURCE_FTP;
+	} else {
+		error("source '%s' has neither directory nor git nor tar nor ftp specified", source->name);
+		return -1;
+	}
+
+	switch (source->type) {
+	case SOURCE_GIT:
+		if (!source->commit && !source->tag) {
+			error("neither commit nor tag specified for source '%s'", source->name);
+			return -1;
+		}
+		break;
+	case SOURCE_TAR:
+	case SOURCE_FTP:
+		if (!source->hash) {
+			warning("no hash specified for source '%s'", source->name);
+		}
+		break;
+	}
+
+	utils_vector_typed_foreach (char *, build_dependency_name, &source->build_dependencies_names) {
+		package_t *build_dependency = site_get_package(site, *build_dependency_name);
+		if (!build_dependency) {
+			error("unknown package '%s' as build dependency for source '%s'", *build_dependency_name, source->name);
+			return -1;
+		}
+		utils_vector_push_back(&source->build_dependencies, &build_dependency);
+	}
+	return 0;
+}
+
 site_t *site_load(const char *path) {
 	site_t *site = xzalloc(sizeof(site_t));
 
@@ -225,12 +277,12 @@ site_t *site_load(const char *path) {
 	site_load_file(site, path);
 
 	// TODO : second pass
+	int ret = 0;
 	utils_vector_typed_foreach (source_t, source, &site->sources) {
-		if (!source) {
-			error("sources must have a name");
-			exit(1);
-		}
+		if (site_check_source(site, source) < 0) ret = -1;
 	}
+
+	if (ret == -1) exit(1);
 
 	return site;
 }
@@ -248,24 +300,13 @@ static void source_destroy(source_t *source) {
 	author_destroy(&source->author);
 	free(source->version);
 	free(source->revision);
-	switch (source->type) {
-	case SOURCE_DIR:
-		free(source->dir.path);
-		break;
-	case SOURCE_GIT:
-		free(source->git.url);
-		free(source->git.tag);
-		free(source->git.commit);
-		break;
-	case SOURCE_TAR:
-		free(source->tar.url);
-		free(source->tar.hash);
-		break;
-	case SOURCE_FTP:
-		free(source->ftp.url);
-		free(source->ftp.hash);
-		break;
-	}
+	free(source->dir);
+	free(source->git);
+	free(source->tag);
+	free(source->commit);
+	free(source->tar);
+	free(source->ftp);
+	free(source->hash);
 }
 
 static void package_destroy(package_t *package) {

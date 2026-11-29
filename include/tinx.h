@@ -23,24 +23,13 @@ struct source {
 	char *version;
 	char *revision;
 	int type;
-	union {
-		struct {
-			char *path;
-		} dir;
-		struct {
-			char *url;
-			char *tag;
-			char *commit;
-		} git;
-		struct {
-			char *url;
-			char *hash;
-		} tar;
-		struct {
-			char *url;
-			char *hash;
-		} ftp;
-	};
+	char *dir;
+	char *git;
+	char *tag;
+	char *commit;
+	char *tar;
+	char *ftp;
+	char *hash;
 };
 
 #define SOURCE_DIR 1
