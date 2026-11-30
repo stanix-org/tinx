@@ -8,6 +8,7 @@ void help(void) {
 	puts("--repository : specify a repository");
 	puts("init SITE [SITE-OPTIONS] : initalize a build directory");
 	puts("check                    : check if the build directory and site are valid");
+	puts("prepare SOURCE...        : prepare sources");
 }
 
 static int init(config_t *config) {
@@ -29,6 +30,12 @@ static int check(config_t *config) {
 		}
 	}
 	return ret;
+}
+
+static int do_plan(plan_t *plan) {
+	plan_print(plan);
+	plan_execute(plan);
+	return 0;
 }
 
 int main(int argc, char **argv) {
@@ -63,7 +70,7 @@ int main(int argc, char **argv) {
 		return 1;
 	}
 	
-	const char *command = argv[i];
+	const char *command = argv[i++];
 
 	config_t *config = NULL;
 	if (file_exist("config.toml")) {
@@ -73,16 +80,16 @@ int main(int argc, char **argv) {
 	// except init every command need a config
 	if (!strcmp(command, "init")) {
 		if (!config) {
-			if (!config && i + 1 >= argc) {
+			if (!config && i >= argc) {
 				error("init requires an argument when initalizing a new build directory");
 				return 1;
 			}
-			config = config_create(argv[i + 1]);
+			config = config_create(argv[i]);
 		} else if (!reinit) {
 			error("build directory already initalized, use --reinit");
 			return 1;
-		} else if (i + 1 < argc) {
-			config_set_site_dir(config, argv[i + 1]);
+		} else if (i < argc) {
+			config_set_site_dir(config, argv[i]);
 		}
 	} else if (!config) {
 		error("no config.toml found");
@@ -97,13 +104,22 @@ int main(int argc, char **argv) {
 		return init(config);
 	} else if (!strcmp(command, "check")) {
 		return check(config);
-	} else if (!strcmp(command, "test")) {
+	} else if (!strcmp(command, "prepare")) {
 		plan_t *plan = plan_create();
-		plan_add_source(plan, config, site_get_source(config->site, "sdl3"), ACTION_PREPARE);
-		plan_print(plan);
-		plan_execute(plan);
+		for (;i < argc; i++) {
+			source_t *source = site_get_source(config->site, argv[i]);
+			if (!source) {
+				error("unknown source '%s'", argv[i]);
+				return 1;
+			}
+			plan_add_source(plan, config, source, ACTION_PREPARE);
+		}
+		return do_plan(plan);
+	} else {
+		error("unknown command '%s'", command);
+		return 1;
 	}
 
-	printf("author is %s\n", config->site->author.name);
 	config_free(config);
+	return 0;
 }

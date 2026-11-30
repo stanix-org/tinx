@@ -83,20 +83,6 @@ static int plan_install_source_build_dependencies(plan_t *plan, config_t *config
 	return 0;
 }
 
-static int plan_install_package_build_dependencies(plan_t *plan, config_t *config, package_t *package) {
-	utils_vector_typed_foreach (package_t *, build_dependency, &package->build_dependencies) {
-		if (plan_add_package(plan, config, *build_dependency, ACTION_INSTALL) < 0) return -1;
-	}
-	return 0;
-}
-
-static int plan_install_package_dependencies(plan_t *plan, config_t *config, package_t *package) {
-	utils_vector_typed_foreach (package_t *, dependency, &package->dependencies) {
-		if (plan_add_package(plan, config, *dependency, ACTION_INSTALL) < 0) return -1;
-	}
-	return 0;
-}
-
 static int plan_fetch_source(plan_t *plan, config_t *config, source_t *source) {
 	switch (source->type) {
 	case SOURCE_GIT:;
@@ -152,31 +138,52 @@ static int plan_prepare_source(plan_t *plan, config_t *config, source_t *source)
 int plan_add_source(plan_t *plan, config_t *config, source_t *source, int action) {
 	switch (action) {
 	case ACTION_FETCH:
-		if (plan_fetch_source(plan, config, source) < 0) return -1;
-		break;
+		return plan_fetch_source(plan, config, source);
 	case ACTION_CHECKOUT:
-		if (plan_checkout_source(plan, config, source) < 0) return -1;
-		break;
+		return plan_checkout_source(plan, config, source);
 	case ACTION_PATCH:
-		if (plan_patch_source(plan, config, source) < 0) return -1;
-		break;
+		return plan_patch_source(plan, config, source);
 	case ACTION_PREPARE:
-		if (plan_prepare_source(plan, config, source) < 0) return -1;
-		break;
+		return plan_prepare_source(plan, config, source);
 	}
+	return 0;
+}
+
+static int plan_install_package_build_dependencies(plan_t *plan, config_t *config, package_t *package) {
+	utils_vector_typed_foreach (package_t *, build_dependency, &package->build_dependencies) {
+		if (plan_add_package(plan, config, *build_dependency, ACTION_INSTALL) < 0) return -1;
+	}
+	return 0;
+}
+
+static int plan_install_package_dependencies(plan_t *plan, config_t *config, package_t *package) {
+	utils_vector_typed_foreach (package_t *, dependency, &package->dependencies) {
+		if (plan_add_package(plan, config, *dependency, ACTION_INSTALL) < 0) return -1;
+	}
+	return 0;
+}
+
+static int plan_configure_package(plan_t *plan, config_t *config, package_t *package) {
+	if (plan_install_package_build_dependencies(plan, config, package) < 0) return -1;
+	if (plan_install_package_dependencies(plan, config, package) < 0) return -1;
+	// TODO : use build system
+	if (package->configure.count > 0) plan_add_action(plan, config, ACTION_CONFIGURE, package->name, &package->configure, 1);
+	return 0;
+}
+
+static int plan_build_package(plan_t *plan, config_t *config, package_t *package) {
+	if (plan_configure_package(plan, config, package) < 0) return -1;
+	// TODO : use build system
+	if (package->build.count > 0) plan_add_action(plan, config, ACTION_BUILD, package->name, &package->build, 1);
 	return 0;
 }
 
 int plan_add_package(plan_t *plan, config_t *config, package_t *package, int action) {
 	switch (action) {
-	case ACTION_INSTALL:
-		// TODO
-	case ACTION_BUILD:
-		// TODO
 	case ACTION_CONFIGURE:
-		if (plan_install_package_build_dependencies(plan, config, package) < 0) return -1;
-		if (plan_install_package_dependencies(plan, config, package) < 0) return -1;
-		break;
+		return plan_configure_package(plan, config, package);
+	case ACTION_BUILD:
+		return plan_build_package(plan, config, package);
 	}
 	return 0;
 }
@@ -191,6 +198,8 @@ static const char *action_to_string(int action) {
 		return "patch";
 	case ACTION_PREPARE:
 		return "prepare";
+	default:
+		return "unknown";
 	}
 }
 
