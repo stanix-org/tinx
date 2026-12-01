@@ -8,6 +8,9 @@ void help(void) {
 	puts("--repository : specify a repository");
 	puts("init SITE [SITE-OPTIONS] : initalize a build directory");
 	puts("check                    : check if the build directory and site are valid");
+	puts("fetch   SOURCE...        : fetch sources");
+	puts("checkout SOURCE...       : checkout sources");
+	puts("patch SOURCE...          : patch sources");
 	puts("prepare SOURCE...        : prepare sources");
 }
 
@@ -36,6 +39,21 @@ static int do_plan(plan_t *plan) {
 	plan_print(plan);
 	plan_execute(plan);
 	return 0;
+}
+
+static int do_source(config_t *config, int action, int argc, char **argv) {
+	plan_t *plan = plan_create();
+	for (int i = 0; i < argc; i++) {
+		source_t *source = site_get_source(config->site, argv[i]);
+		if (!source) {
+			error("unknown source '%s'", argv[i]);
+			return 1;
+		}
+		plan_add_source(plan, config, source, action);
+	}
+	int ret = do_plan(plan);
+	plan_free(plan);
+	return ret;
 }
 
 int main(int argc, char **argv) {
@@ -104,17 +122,14 @@ int main(int argc, char **argv) {
 		return init(config);
 	} else if (!strcmp(command, "check")) {
 		return check(config);
+	} else if (!strcmp(command, "fetch")) {
+		return do_source(config, ACTION_FETCH, argc - i, &argv[i]);
+	} else if (!strcmp(command, "checkout")) {
+		return do_source(config, ACTION_CHECKOUT, argc - i, &argv[i]);
+	} else if (!strcmp(command, "patch")) {
+		return do_source(config, ACTION_PATCH, argc - i, &argv[i]);
 	} else if (!strcmp(command, "prepare")) {
-		plan_t *plan = plan_create();
-		for (;i < argc; i++) {
-			source_t *source = site_get_source(config->site, argv[i]);
-			if (!source) {
-				error("unknown source '%s'", argv[i]);
-				return 1;
-			}
-			plan_add_source(plan, config, source, ACTION_PREPARE);
-		}
-		return do_plan(plan);
+		return do_source(config, ACTION_PREPARE, argc - i, &argv[i]);
 	} else {
 		error("unknown command '%s'", command);
 		return 1;
