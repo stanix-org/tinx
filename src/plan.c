@@ -1,3 +1,4 @@
+#include <libutils/string.h>
 #include <tinx.h>
 #include <limits.h>
 #include <assert.h>
@@ -10,6 +11,65 @@ plan_t *plan_create(void) {
 	return plan;
 }
 
+static const char *plan_get_value(plan_t *plan, config_t *config, const char *name) {
+	option_t *option = config_get_option(config, name);
+	if (option) return option->name;
+
+	option_def_t *option_def = site_get_option_def(config->site, name);
+	if (option_def) return option_def->default_value;
+
+	if (!strcmp(name, "source_dir")) return "/path/to/source/dir";
+
+	// TODO
+
+	return NULL;
+}
+
+static char *plan_expand_string(plan_t *plan, config_t *config, const char *value) {
+	utils_string_t str;
+	utils_string_init(&str);
+	const char *src = value;
+	while (*src) {
+		if (*src == '$') {
+			src++;
+			switch (*src) {
+			case '{':
+				src++;
+				const char *start = src;
+				while (*src && *src != '}') {
+					src++;
+				}
+				if (*src != '}') {
+					error("invalid string '%s' : unterminated variable expansion", value);
+					goto error;
+				}
+				char *var_name = xstrndup(start, src - start);
+				const char *var_value = plan_get_value(plan, config, var_name);
+				if (!var_value) {
+					error("invalid string '%s' : unknown variable '%s'", value, var_name);
+					free(var_name);
+					goto error;
+				}
+				free(var_name);
+				utils_string_append_cstr(&str, var_value);
+				break;
+			case '$':
+				utils_string_append_char(&str, '$');
+				break;
+			default:
+				error("invalid string '%s' : must have a '$' or '{' after a '$'", value);
+error:
+				utils_string_destroy(&str);
+				return NULL;
+			}
+		} else {
+			utils_string_append_char(&str, *src);
+		}
+		src++;
+	}
+	return (char*)utils_string_to_cstr(&str);
+}
+
 int plan_add_action(plan_t *plan, config_t *config, int action, const char *subject, utils_vector_t *commands, size_t commands_count) {
 	plan_action_t plan_action = {
 		.action         = action,
@@ -19,7 +79,17 @@ int plan_add_action(plan_t *plan, config_t *config, int action, const char *subj
 	};
 
 	for (size_t i = 0; i < commands_count; i++) {
-		string_vector_copy(&plan_action.commands[i], &commands[i]);
+		string_vector_init(&plan_action.commands[i]);
+		utils_vector_typed_foreach (char *, str, &commands[i]) {
+			char *value = plan_expand_string(plan, config, *str);
+			if (!value) {
+				for (size_t j = 0; j <= i; j++) {
+					string_vector_destroy(&plan_action.commands[i]);
+					return -1;
+				}
+			}
+			string_vector_push_back(&plan_action.commands[i], value);
+		}
 	}
 	utils_vector_push_back(&plan->actions, &plan_action);
 	return 0;
@@ -93,18 +163,16 @@ static int plan_fetch_source(plan_t *plan, config_t *config, source_t *source) {
 			assert(source->commit);
 			snprintf(ref, sizeof(ref), "refs/tags/%s", source->commit);
 		}
-		plan_add_commands(plan, config, ACTION_FETCH, source->name,
+		return plan_add_commands(plan, config, ACTION_FETCH, source->name,
 			"git", "-C", "${source_dir}", "init", NULL,
 			"git", "-C", "${source_dir}", "remote", "add", "origin", source->git, NULL,
 			"git", "-C", "${source_dir}", "fetch", "--depth=1", "origin", ref, NULL,
 			NULL);
-		break;
 	case SOURCE_TAR:;
 		char tar_path[PATH_MAX];
 		snprintf(tar_path, sizeof(tar_path), "%s/%s", config->source_dir, get_basename(source->tar));
-		plan_add_command(plan, config, ACTION_FETCH, source->name, "curl", "-L", "-o", tar_path, source->tar, NULL);
+		return plan_add_command(plan, config, ACTION_FETCH, source->name, "curl", "-L", "-o", tar_path, source->tar, NULL);
 		// TODO : check sum
-		break;
 	}
 	return 0;
 }

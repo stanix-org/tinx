@@ -469,38 +469,3 @@ const char *site_get_repository_url(site_t *site, const char *repository_name) {
 	}
 	return NULL;
 }
-
-char *site_expand_string(site_t *site, const char *value) {
-	utils_vector_t str;
-	utils_vector_init(&str, sizeof(char));
-	const char *src = value;
-	while (*src) {
-		if (*src == '$') {
-			src++;
-			switch (*src) {
-			case '{':
-				src++;
-				const char *var_name = src;
-				while (*src && *src != '}') {
-					src++;
-				}
-				if (*src != '}') {
-					error("invalid string '%s' : unterminated variable expansion");
-				}
-				break;
-			case '$':
-				utils_vector_push_back(&str, (char[]){'$'});
-				break;
-			default:
-				error("invalid string '%s' : must have a '$' or '{' after a '$'", value);
-				exit(1);
-				break;
-			}
-		} else {
-			utils_vector_push_back(&str, src);
-		}
-		src++;
-	}
-	utils_vector_push_back(&str, (char[]){'\0'});
-	return str.data;
-}

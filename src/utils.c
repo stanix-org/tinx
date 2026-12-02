@@ -27,6 +27,12 @@ char *xstrdup(const char *str) {
 	return new;
 }
 
+char *xstrndup(const char *str, size_t n) {
+	char *new = strndup(str, n);
+	if (!new) oom();
+	return new;
+}
+
 FILE *xfopen(const char *path, const char *mode) {
 	FILE *file = fopen(path, mode);
 	if (!file) {

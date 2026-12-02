@@ -112,6 +112,15 @@ void config_free(config_t *config) {
 	free(config);
 }
 
+option_t *config_get_option(config_t *config, const char *name) {
+	utils_vector_typed_foreach (option_t, option, &config->options) {
+		if (!strcmp(option->name, name)) {
+			return option;
+		}
+	}
+	return NULL;
+}
+
 void config_set_site_dir(config_t *config, const char *site_dir) {
 	free(config->site_dir);
 	config->site_dir = xstrdup(site_dir);
