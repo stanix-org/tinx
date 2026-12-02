@@ -5,17 +5,18 @@
 
 // TODO : circular dependency detection
 
-plan_t *plan_create(void) {
+plan_t *plan_create(config_t *config) {
 	plan_t *plan = xzalloc(sizeof(plan_t));
 	utils_vector_init(&plan->actions, sizeof(plan_action_t));
+	plan->config = config;
 	return plan;
 }
 
-static const char *plan_get_value(plan_t *plan, config_t *config, const char *name) {
-	option_t *option = config_get_option(config, name);
+static const char *plan_get_value(plan_t *plan, const char *name) {
+	option_t *option = config_get_option(plan->config, name);
 	if (option) return option->name;
 
-	option_def_t *option_def = site_get_option_def(config->site, name);
+	option_def_t *option_def = site_get_option_def(plan->config->site, name);
 	if (option_def) return option_def->default_value;
 
 	if (!strcmp(name, "source_dir")) return "/path/to/source/dir";
@@ -25,7 +26,7 @@ static const char *plan_get_value(plan_t *plan, config_t *config, const char *na
 	return NULL;
 }
 
-static char *plan_expand_string(plan_t *plan, config_t *config, const char *value) {
+static char *plan_expand_string(plan_t *plan, const char *value) {
 	utils_string_t str;
 	utils_string_init(&str);
 	const char *src = value;
@@ -44,7 +45,7 @@ static char *plan_expand_string(plan_t *plan, config_t *config, const char *valu
 					goto error;
 				}
 				char *var_name = xstrndup(start, src - start);
-				const char *var_value = plan_get_value(plan, config, var_name);
+				const char *var_value = plan_get_value(plan, var_name);
 				if (!var_value) {
 					error("invalid string '%s' : unknown variable '%s'", value, var_name);
 					free(var_name);
@@ -70,7 +71,7 @@ error:
 	return (char*)utils_string_to_cstr(&str);
 }
 
-int plan_add_action(plan_t *plan, config_t *config, int action, const char *subject, utils_vector_t *commands, size_t commands_count) {
+int plan_add_action(plan_t *plan, int action, const char *subject, utils_vector_t *commands, size_t commands_count) {
 	plan_action_t plan_action = {
 		.action         = action,
 		.subject        = xstrdup(subject),
@@ -81,7 +82,7 @@ int plan_add_action(plan_t *plan, config_t *config, int action, const char *subj
 	for (size_t i = 0; i < commands_count; i++) {
 		string_vector_init(&plan_action.commands[i]);
 		utils_vector_typed_foreach (char *, str, &commands[i]) {
-			char *value = plan_expand_string(plan, config, *str);
+			char *value = plan_expand_string(plan, *str);
 			if (!value) {
 				for (size_t j = 0; j <= i; j++) {
 					string_vector_destroy(&plan_action.commands[i]);
@@ -95,7 +96,7 @@ int plan_add_action(plan_t *plan, config_t *config, int action, const char *subj
 	return 0;
 }
 
-int plan_add_command(plan_t *plan, config_t *config, int action, const char *subject, const char *arg, ...) {
+int plan_add_command(plan_t *plan, int action, const char *subject, const char *arg, ...) {
 	utils_vector_t command;
 	string_vector_init(&command);
 	va_list args;
@@ -106,12 +107,12 @@ int plan_add_command(plan_t *plan, config_t *config, int action, const char *sub
 	}
 	va_end(args);
 
-	int ret = plan_add_action(plan, config, action, subject, &command, 1);
+	int ret = plan_add_action(plan, action, subject, &command, 1);
 	utils_vector_destroy(&command);
 	return ret;
 }
 
-int plan_add_commands(plan_t *plan, config_t *config, int action, const char *subject, const char *arg, ...) {
+int plan_add_commands(plan_t *plan, int action, const char *subject, const char *arg, ...) {
 	utils_vector_t commands;
 	utils_vector_init(&commands, sizeof(utils_vector_t));
 	utils_vector_t current_command;
@@ -138,7 +139,7 @@ int plan_add_commands(plan_t *plan, config_t *config, int action, const char *su
 	}
 	va_end(args);
 
-	int ret = plan_add_action(plan, config, action, subject, commands.data, commands.count);
+	int ret = plan_add_action(plan, action, subject, commands.data, commands.count);
 	utils_vector_typed_foreach (utils_vector_t, command, &commands) {
 		utils_vector_destroy(command);
 	}
@@ -146,14 +147,14 @@ int plan_add_commands(plan_t *plan, config_t *config, int action, const char *su
 	return ret;
 }
 
-static int plan_install_source_build_dependencies(plan_t *plan, config_t *config, source_t *source) {
+static int plan_install_source_build_dependencies(plan_t *plan, source_t *source) {
 	utils_vector_typed_foreach (package_t *, build_dependency, &source->build_dependencies) {
-		if (plan_add_package(plan, config, *build_dependency, ACTION_INSTALL) < 0) return -1;
+		if (plan_add_package(plan, *build_dependency, ACTION_INSTALL) < 0) return -1;
 	}
 	return 0;
 }
 
-static int plan_fetch_source(plan_t *plan, config_t *config, source_t *source) {
+static int plan_fetch_source(plan_t *plan, source_t *source) {
 	switch (source->type) {
 	case SOURCE_GIT:;
 		char ref[256];
@@ -163,95 +164,95 @@ static int plan_fetch_source(plan_t *plan, config_t *config, source_t *source) {
 			assert(source->commit);
 			snprintf(ref, sizeof(ref), "refs/tags/%s", source->commit);
 		}
-		return plan_add_commands(plan, config, ACTION_FETCH, source->name,
+		return plan_add_commands(plan, ACTION_FETCH, source->name,
 			"git", "-C", "${source_dir}", "init", NULL,
 			"git", "-C", "${source_dir}", "remote", "add", "origin", source->git, NULL,
 			"git", "-C", "${source_dir}", "fetch", "--depth=1", "origin", ref, NULL,
 			NULL);
 	case SOURCE_TAR:;
 		char tar_path[PATH_MAX];
-		snprintf(tar_path, sizeof(tar_path), "%s/%s", config->source_dir, get_basename(source->tar));
-		return plan_add_command(plan, config, ACTION_FETCH, source->name, "curl", "-L", "-o", tar_path, source->tar, NULL);
+		snprintf(tar_path, sizeof(tar_path), "%s/%s", plan->config->source_dir, get_basename(source->tar));
+		return plan_add_command(plan, ACTION_FETCH, source->name, "curl", "-L", "-o", tar_path, source->tar, NULL);
 		// TODO : check sum
 	}
 	return 0;
 }
 
-static int plan_checkout_source(plan_t *plan, config_t *config, source_t *source) {
-	if (plan_fetch_source(plan, config, source) < 0) return -1;
+static int plan_checkout_source(plan_t *plan, source_t *source) {
+	if (plan_fetch_source(plan, source) < 0) return -1;
 
 	switch (source->type) {
 	case SOURCE_GIT:
-		plan_add_command(plan, config, ACTION_CHECKOUT, source->name, "git", "-C", "${source_dir}", "checkout", "--detach", source->tag ? source->tag : source->commit, NULL);
+		plan_add_command(plan, ACTION_CHECKOUT, source->name, "git", "-C", "${source_dir}", "checkout", "--detach", source->tag ? source->tag : source->commit, NULL);
 		break;
 	}
 	return 0;
 }
 
-static int plan_patch_source(plan_t *plan, config_t *config, source_t *source) {
-	if (plan_checkout_source(plan, config, source) < 0) return -1;
+static int plan_patch_source(plan_t *plan, source_t *source) {
+	if (plan_checkout_source(plan, source) < 0) return -1;
 		// TODO : apply patches
 		// patch -d "$SOURCE_DIR" -ruN -f -p1 -i "$PATCH"
 	return 0;
 }
 
-static int plan_prepare_source(plan_t *plan, config_t *config, source_t *source) {
-	plan_install_source_build_dependencies(plan, config, source);
+static int plan_prepare_source(plan_t *plan, source_t *source) {
+	plan_install_source_build_dependencies(plan, source);
 
-	if (plan_patch_source(plan, config, source) < 0) return -1;
-	if (source->prepare.count > 0) plan_add_action(plan, config, ACTION_PREPARE, source->name, &source->prepare, 1);
+	if (plan_patch_source(plan, source) < 0) return -1;
+	if (source->prepare.count > 0) plan_add_action(plan, ACTION_PREPARE, source->name, &source->prepare, 1);
 	return 0;
 }
 
-int plan_add_source(plan_t *plan, config_t *config, source_t *source, int action) {
+int plan_add_source(plan_t *plan, source_t *source, int action) {
 	switch (action) {
 	case ACTION_FETCH:
-		return plan_fetch_source(plan, config, source);
+		return plan_fetch_source(plan, source);
 	case ACTION_CHECKOUT:
-		return plan_checkout_source(plan, config, source);
+		return plan_checkout_source(plan, source);
 	case ACTION_PATCH:
-		return plan_patch_source(plan, config, source);
+		return plan_patch_source(plan, source);
 	case ACTION_PREPARE:
-		return plan_prepare_source(plan, config, source);
+		return plan_prepare_source(plan, source);
 	}
 	return 0;
 }
 
-static int plan_install_package_build_dependencies(plan_t *plan, config_t *config, package_t *package) {
+static int plan_install_package_build_dependencies(plan_t *plan, package_t *package) {
 	utils_vector_typed_foreach (package_t *, build_dependency, &package->build_dependencies) {
-		if (plan_add_package(plan, config, *build_dependency, ACTION_INSTALL) < 0) return -1;
+		if (plan_add_package(plan, *build_dependency, ACTION_INSTALL) < 0) return -1;
 	}
 	return 0;
 }
 
-static int plan_install_package_dependencies(plan_t *plan, config_t *config, package_t *package) {
+static int plan_install_package_dependencies(plan_t *plan, package_t *package) {
 	utils_vector_typed_foreach (package_t *, dependency, &package->dependencies) {
-		if (plan_add_package(plan, config, *dependency, ACTION_INSTALL) < 0) return -1;
+		if (plan_add_package(plan, *dependency, ACTION_INSTALL) < 0) return -1;
 	}
 	return 0;
 }
 
-static int plan_configure_package(plan_t *plan, config_t *config, package_t *package) {
-	if (plan_install_package_build_dependencies(plan, config, package) < 0) return -1;
-	if (plan_install_package_dependencies(plan, config, package) < 0) return -1;
+static int plan_configure_package(plan_t *plan, package_t *package) {
+	if (plan_install_package_build_dependencies(plan, package) < 0) return -1;
+	if (plan_install_package_dependencies(plan, package) < 0) return -1;
 	// TODO : use build system
-	if (package->configure.count > 0) plan_add_action(plan, config, ACTION_CONFIGURE, package->name, &package->configure, 1);
+	if (package->configure.count > 0) plan_add_action(plan, ACTION_CONFIGURE, package->name, &package->configure, 1);
 	return 0;
 }
 
-static int plan_build_package(plan_t *plan, config_t *config, package_t *package) {
-	if (plan_configure_package(plan, config, package) < 0) return -1;
+static int plan_build_package(plan_t *plan, package_t *package) {
+	if (plan_configure_package(plan, package) < 0) return -1;
 	// TODO : use build system
-	if (package->build.count > 0) plan_add_action(plan, config, ACTION_BUILD, package->name, &package->build, 1);
+	if (package->build.count > 0) plan_add_action(plan, ACTION_BUILD, package->name, &package->build, 1);
 	return 0;
 }
 
-int plan_add_package(plan_t *plan, config_t *config, package_t *package, int action) {
+int plan_add_package(plan_t *plan, package_t *package, int action) {
 	switch (action) {
 	case ACTION_CONFIGURE:
-		return plan_configure_package(plan, config, package);
+		return plan_configure_package(plan, package);
 	case ACTION_BUILD:
-		return plan_build_package(plan, config, package);
+		return plan_build_package(plan, package);
 	}
 	return 0;
 }
@@ -301,6 +302,17 @@ int plan_execute(plan_t *plan) {
 	return 0;
 }
 
+static void plan_action_destroy(plan_action_t *plan_action) {
+	for (size_t i = 0; i < plan_action->commands_count; i++) {
+		string_vector_destroy(&plan_action->commands[i]);
+	}
+	free(plan_action->subject);
+}
+
 void plan_free(plan_t *plan) {
-	// TODO
+	utils_vector_typed_foreach (plan_action_t, plan_action, &plan->actions) {
+		plan_action_destroy(plan_action);
+	}
+	utils_vector_destroy(&plan->actions);
+	free(plan);
 }

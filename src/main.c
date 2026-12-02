@@ -42,14 +42,14 @@ static int do_plan(plan_t *plan) {
 }
 
 static int do_source(config_t *config, int action, int argc, char **argv) {
-	plan_t *plan = plan_create();
+	plan_t *plan = plan_create(config);
 	for (int i = 0; i < argc; i++) {
 		source_t *source = site_get_source(config->site, argv[i]);
 		if (!source) {
 			error("unknown source '%s'", argv[i]);
 			return 1;
 		}
-		plan_add_source(plan, config, source, action);
+		plan_add_source(plan, source, action);
 	}
 	int ret = do_plan(plan);
 	plan_free(plan);
