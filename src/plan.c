@@ -12,21 +12,32 @@ plan_t *plan_create(config_t *config) {
 	return plan;
 }
 
-static const char *plan_get_value(plan_t *plan, const char *name) {
+typedef struct variable {
+	const char *name;
+	const char *value;
+} variable_t;
+
+static const char *plan_get_value(plan_t *plan, variable_t *variables, size_t variables_count, const char *name) {
+	for (size_t i = 0; i < variables_count; i++) {
+		if (!strcmp(variables[i].name, name)) {
+			return variables[i].value;
+		}
+	}
+
 	option_t *option = config_get_option(plan->config, name);
 	if (option) return option->name;
 
 	option_def_t *option_def = site_get_option_def(plan->config->site, name);
 	if (option_def) return option_def->default_value;
 
+	// TODO : remove this
 	if (!strcmp(name, "source_dir")) return "/path/to/source/dir";
 
-	// TODO
 
 	return NULL;
 }
 
-static char *plan_expand_string(plan_t *plan, const char *value) {
+static char *plan_expand_string(plan_t *plan, variable_t *variables, size_t variables_count, const char *value) {
 	utils_string_t str;
 	utils_string_init(&str);
 	const char *src = value;
@@ -45,7 +56,7 @@ static char *plan_expand_string(plan_t *plan, const char *value) {
 					goto error;
 				}
 				char *var_name = xstrndup(start, src - start);
-				const char *var_value = plan_get_value(plan, var_name);
+				const char *var_value = plan_get_value(plan, variables, variables_count, var_name);
 				if (!var_value) {
 					error("invalid string '%s' : unknown variable '%s'", value, var_name);
 					free(var_name);
@@ -71,25 +82,37 @@ error:
 	return (char*)utils_string_to_cstr(&str);
 }
 
+static void plan_command_destroy(plan_command_t *plan_command) {
+	utils_vector_typed_foreach (plan_var_t, var, &plan_command->env) {
+		free(var->name);
+		free(var->value);
+	}
+	utils_vector_destroy(&plan_command->env);
+	string_vector_destroy(&plan_command->args);
+	free(plan_command->cwd);
+}
+
 int plan_add_action(plan_t *plan, int action, const char *subject, utils_vector_t *commands, size_t commands_count) {
 	plan_action_t plan_action = {
 		.action         = action,
 		.subject        = xstrdup(subject),
 		.commands_count = commands_count,
-		.commands        = xzalloc(sizeof(utils_vector_t) * commands_count),
+		.commands        = xzalloc(sizeof(plan_command_t) * commands_count),
 	};
 
 	for (size_t i = 0; i < commands_count; i++) {
-		string_vector_init(&plan_action.commands[i]);
+		string_vector_init(&plan_action.commands[i].args);
+		utils_vector_init(&plan_action.commands[i].env, sizeof(plan_var_t));
+		plan_action.commands[i].cwd = NULL;
 		utils_vector_typed_foreach (char *, str, &commands[i]) {
-			char *value = plan_expand_string(plan, *str);
+			char *value = plan_expand_string(plan, NULL, 0, *str);
 			if (!value) {
 				for (size_t j = 0; j <= i; j++) {
-					string_vector_destroy(&plan_action.commands[i]);
+					plan_command_destroy(&plan_action.commands[i]);
 					return -1;
 				}
 			}
-			string_vector_push_back(&plan_action.commands[i], value);
+			string_vector_push_back(&plan_action.commands[i].args, value);
 		}
 	}
 	utils_vector_push_back(&plan->actions, &plan_action);
@@ -284,27 +307,33 @@ void plan_print(plan_t *plan) {
 	}
 }
 
-static int plan_action_execute(plan_action_t *plan_action) {
+static int plan_command_execute(plan_command_t *plan_command) {
 	// TODO : actually execute
+	utils_vector_typed_foreach (char *, arg, &plan_command->args) {
+		fprintf(stderr, "%s ", *arg);
+	}
+	fprintf(stderr, "\n");
+	return 0;
+}
+
+static int plan_action_execute(plan_action_t *plan_action, size_t index, size_t total) {
+	fprintf(stderr, "[%zu/%zu] %s %s\n", index + 1, total, action_to_string(plan_action->action), plan_action->subject);
 	for (size_t i = 0; i < plan_action->commands_count; i++) {
-		utils_vector_typed_foreach (char *, arg, &plan_action->commands[i]) {
-			fprintf(stderr, "%s ", *arg);
-		}
-		fprintf(stderr, "\n");
+		if (plan_command_execute(&plan_action->commands[i]) < 0) return -1;
 	}
 	return 0;
 }
 
 int plan_execute(plan_t *plan) {
-	utils_vector_typed_foreach (plan_action_t, plan_action, &plan->actions) {
-		if (plan_action_execute(plan_action) < 0) return -1;
+	utils_vector_typed_indexed_foreach (plan_action_t, plan_action, i, &plan->actions) {
+		if (plan_action_execute(plan_action, i, plan->actions.count) < 0) return -1;
 	}
 	return 0;
 }
 
 static void plan_action_destroy(plan_action_t *plan_action) {
 	for (size_t i = 0; i < plan_action->commands_count; i++) {
-		string_vector_destroy(&plan_action->commands[i]);
+		plan_command_destroy(&plan_action->commands[i]);
 	}
 	free(plan_action->subject);
 }

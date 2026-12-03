@@ -124,15 +124,27 @@ typedef struct config {
 	const char *repository_url;
 } config_t;
 
+typedef struct plan_var {
+	char *name;
+	char *value;
+} plan_var_t;
+
+typedef struct plan_command {
+	utils_vector_t args;
+	utils_vector_t env;
+	char *cwd;
+} plan_command_t;
+
 typedef struct plan_action {
 	char *subject;
 	int action;
 	size_t commands_count;
-	utils_vector_t *commands;
+	plan_command_t *commands;
 } plan_action_t;
 
 typedef struct plan {
 	utils_vector_t actions;
+	config_t *config;
 } plan_t;
 	
 typedef struct parser_field parser_field_t;
@@ -207,12 +219,12 @@ void config_set_option(config_t *config, const char *name, const char *value);
 void config_write(config_t *config, const char *path);
 void config_free(config_t *config);
 
-plan_t *plan_create(void);
-int plan_add_action(plan_t *plan, config_t *config, int action, const char *subject, utils_vector_t *commands, size_t commands_count);
-int plan_add_command(plan_t *plan, config_t *config, int action, const char *subject, const char *command, ...);
-int plan_add_commands(plan_t *plan, config_t *config, int action, const char *subject, const char *commands, ...);
-int plan_add_source(plan_t *plan, config_t *config, source_t *source, int action);
-int plan_add_package(plan_t *plan, config_t *config, package_t *package, int action);
+plan_t *plan_create(config_t *config);
+int plan_add_action(plan_t *plan, int action, const char *subject, utils_vector_t *commands, size_t commands_count);
+int plan_add_command(plan_t *plan, int action, const char *subject, const char *command, ...);
+int plan_add_commands(plan_t *plan, int action, const char *subject, const char *commands, ...);
+int plan_add_source(plan_t *plan, source_t *source, int action);
+int plan_add_package(plan_t *plan, package_t *package, int action);
 void plan_print(plan_t *plan);
 int plan_execute(plan_t *plan);
 void plan_free(plan_t *plan);
