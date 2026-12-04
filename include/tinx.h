@@ -13,6 +13,12 @@ typedef struct author {
 	char *email;
 } author_t;
 
+typedef struct command {
+	utils_vector_t env;
+	utils_vector_t args;
+	char *cwd;
+} command_t;
+
 struct source {
 	char *name;
 	utils_vector_t build_dependencies_names;
@@ -136,10 +142,9 @@ typedef struct plan_command {
 } plan_command_t;
 
 typedef struct plan_action {
+	utils_vector_t commands;
 	char *subject;
 	int action;
-	size_t commands_count;
-	plan_command_t *commands;
 } plan_action_t;
 
 typedef struct plan {
@@ -220,9 +225,12 @@ void config_write(config_t *config, const char *path);
 void config_free(config_t *config);
 
 plan_t *plan_create(config_t *config);
-int plan_add_action(plan_t *plan, int action, const char *subject, utils_vector_t *commands, size_t commands_count);
-int plan_add_command(plan_t *plan, int action, const char *subject, const char *command, ...);
-int plan_add_commands(plan_t *plan, int action, const char *subject, const char *commands, ...);
+plan_action_t *plan_add_action(plan_t *plan, int action, const char *subject);
+int plan_action_add_raw_command(plan_t *plan, plan_action_t *plan_action, utils_vector_t *args, utils_vector_t *env, const char *cwd);
+int plan_action_add_command(plan_t *plan, plan_action_t *plan_action, command_t *command);
+int plan_add_commands(plan_t *plan, int action, const char *subject, utils_vector_t *commands);
+int plan_add_simple_command(plan_t *plan, int action, const char *subject, const char *command, ...);
+int plan_add_simple_commands(plan_t *plan, int action, const char *subject, const char *commands, ...);
 int plan_add_source(plan_t *plan, source_t *source, int action);
 int plan_add_package(plan_t *plan, package_t *package, int action);
 void plan_print(plan_t *plan);

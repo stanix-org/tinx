@@ -3,12 +3,18 @@
 #include <stdlib.h>
 #include <limits.h>
 
+static void command_constructor(void *ptr) {
+	command_t *command = ptr;
+	string_vector_init(&command->args);
+	string_vector_init(&command->env);
+}
+
 static void source_constructor(void *ptr) {
 	source_t *source = ptr;
 	string_vector_init(&source->build_dependencies_names);
 	utils_vector_init(&source->build_dependencies, sizeof(package_t*));
+	utils_vector_init(&source->prepare, sizeof(command_t));
 	string_vector_init(&source->patches);
-	string_vector_init(&source->prepare);
 }
 
 static void package_constructor(void *ptr) {
@@ -18,9 +24,9 @@ static void package_constructor(void *ptr) {
 	string_vector_init(&package->dependencies_names);
 	utils_vector_init(&package->build_dependencies, sizeof(package_t*));
 	utils_vector_init(&package->dependencies, sizeof(package_t*));
-	string_vector_init(&package->configure);
-	string_vector_init(&package->build);
-	string_vector_init(&package->install);
+	utils_vector_init(&package->configure, sizeof(command_t));
+	utils_vector_init(&package->build, sizeof(command_t));
+	utils_vector_init(&package->install, sizeof(command_t));
 }
 
 static void tool_constructor(void *ptr) {
@@ -30,9 +36,9 @@ static void tool_constructor(void *ptr) {
 	string_vector_init(&package->dependencies_names);
 	utils_vector_init(&package->build_dependencies, sizeof(package_t*));
 	utils_vector_init(&package->dependencies, sizeof(package_t*));
-	string_vector_init(&package->configure);
-	string_vector_init(&package->build);
-	string_vector_init(&package->install);
+	utils_vector_init(&package->configure, sizeof(command_t));
+	utils_vector_init(&package->build, sizeof(command_t));
+	utils_vector_init(&package->install, sizeof(command_t));
 }
 
 static void build_system_constructor(void *ptr) {
@@ -51,6 +57,14 @@ static parser_table_t author_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("email", offsetof(author_t, email)),
 );
 
+static parser_table_t command_table = PARSER_DEFINE_TABLE(
+	command_constructor,
+	sizeof(command_t),
+	PARSER_FIELD_STRING_ARRAY("args", offsetof(command_t, args)),
+	PARSER_FIELD_STRING_ARRAY("env",  offsetof(command_t, env)),
+	PARSER_FIELD_STRING("cwd",        offsetof(command_t, cwd)),
+);
+
 static parser_table_t source_table = PARSER_DEFINE_TABLE(
 	source_constructor,
 	sizeof(source_t),
@@ -65,7 +79,7 @@ static parser_table_t source_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("tar",           offsetof(source_t, tar)),
 	PARSER_FIELD_STRING("ftp",           offsetof(source_t, ftp)),
 	PARSER_FIELD_STRING("hash",          offsetof(source_t, hash)),
-	PARSER_FIELD_STRING_ARRAY("prepare", offsetof(source_t, prepare)),
+	PARSER_FIELD_ARRAY("prepare",        offsetof(source_t, prepare), PARSER_TABLE(&command_table)),
 	PARSER_FIELD_STRING_ARRAY("patches", offsetof(source_t, patches)),
 	PARSER_FIELD_STRING_ARRAY("build_dependencies", offsetof(source_t, build_dependencies_names)),
 );
@@ -81,9 +95,9 @@ static parser_table_t package_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("description",     offsetof(package_t, description)),
 	PARSER_FIELD_STRING("website",         offsetof(package_t, website)),
 	PARSER_FIELD_STRING("build_system",    offsetof(package_t, build_system_name)),
-	PARSER_FIELD_STRING_ARRAY("configure", offsetof(package_t, configure)),
-	PARSER_FIELD_STRING_ARRAY("build",     offsetof(package_t, build)),
-	PARSER_FIELD_STRING_ARRAY("install",   offsetof(package_t, install)),
+	PARSER_FIELD_ARRAY("configure",        offsetof(package_t, configure), PARSER_TABLE(&command_table)),
+	PARSER_FIELD_ARRAY("build",            offsetof(package_t, configure), PARSER_TABLE(&command_table)),
+	PARSER_FIELD_ARRAY("install",          offsetof(package_t, configure), PARSER_TABLE(&command_table)),
 	PARSER_FIELD_STRING_ARRAY("build_dependencies", offsetof(package_t, build_dependencies_names)),
 	PARSER_FIELD_STRING_ARRAY("dependencies",       offsetof(package_t,	dependencies_names)),
 );
@@ -100,8 +114,9 @@ static parser_table_t tool_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("website",         offsetof(package_t, website)),
 	PARSER_FIELD_STRING("build_system",    offsetof(package_t, build_system_name)),
 	PARSER_FIELD_STRING_ARRAY("configure", offsetof(package_t, configure)),
-	PARSER_FIELD_STRING_ARRAY("build",     offsetof(package_t, build)),
-	PARSER_FIELD_STRING_ARRAY("install",   offsetof(package_t, install)),
+	PARSER_FIELD_ARRAY("configure",        offsetof(package_t, configure), PARSER_TABLE(&command_table)),
+	PARSER_FIELD_ARRAY("build",            offsetof(package_t, configure), PARSER_TABLE(&command_table)),
+	PARSER_FIELD_ARRAY("install",          offsetof(package_t, configure), PARSER_TABLE(&command_table)),
 	PARSER_FIELD_STRING_ARRAY("build_dependencies", offsetof(package_t, build_dependencies_names)),
 	PARSER_FIELD_STRING_ARRAY("dependencies",       offsetof(package_t,	dependencies_names)),
 );
@@ -342,11 +357,20 @@ static void author_destroy(author_t *author) {
 	free(author->email);
 }
 
+static void command_destroy(command_t *command) {
+	string_vector_destroy(&command->args);
+	string_vector_destroy(&command->env);
+	free(command->cwd);
+}
+
 static void source_destroy(source_t *source) {
 	string_vector_destroy(&source->build_dependencies_names);
 	utils_vector_destroy(&source->build_dependencies);
 	string_vector_destroy(&source->patches);
-	string_vector_destroy(&source->prepare);
+	utils_vector_typed_foreach (command_t, command, &source->prepare) {
+		command_destroy(command);
+	}
+	utils_vector_destroy(&source->prepare);
 	author_destroy(&source->author);
 	free(source->version);
 	free(source->revision);
@@ -364,9 +388,18 @@ static void package_destroy(package_t *package) {
 	string_vector_destroy(&package->dependencies_names);
 	utils_vector_destroy(&package->build_dependencies);
 	utils_vector_destroy(&package->dependencies);
-	string_vector_destroy(&package->configure);
-	string_vector_destroy(&package->build);
-	string_vector_destroy(&package->install);
+	utils_vector_typed_foreach (command_t, command, &package->configure) {
+		command_destroy(command);
+	}
+	utils_vector_destroy(&package->configure);
+	utils_vector_typed_foreach (command_t, command, &package->build) {
+		command_destroy(command);
+	}
+	utils_vector_destroy(&package->build);
+	utils_vector_typed_foreach (command_t, command, &package->install) {
+		command_destroy(command);
+	}
+	utils_vector_destroy(&package->install);
 	author_destroy(&package->author);
 	free(package->name);
 	free(package->version);

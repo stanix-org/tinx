@@ -92,69 +92,104 @@ static void plan_command_destroy(plan_command_t *plan_command) {
 	free(plan_command->cwd);
 }
 
-int plan_add_action(plan_t *plan, int action, const char *subject, utils_vector_t *commands, size_t commands_count) {
+plan_action_t *plan_add_action(plan_t *plan, int action, const char *subject) {
 	plan_action_t plan_action = {
 		.action         = action,
 		.subject        = xstrdup(subject),
-		.commands_count = commands_count,
-		.commands        = xzalloc(sizeof(plan_command_t) * commands_count),
 	};
+	utils_vector_init(&plan_action.commands, sizeof(plan_command_t));
 
-	for (size_t i = 0; i < commands_count; i++) {
-		string_vector_init(&plan_action.commands[i].args);
-		utils_vector_init(&plan_action.commands[i].env, sizeof(plan_var_t));
-		plan_action.commands[i].cwd = NULL;
-		utils_vector_typed_foreach (char *, str, &commands[i]) {
-			char *value = plan_expand_string(plan, NULL, 0, *str);
-			if (!value) {
-				for (size_t j = 0; j <= i; j++) {
-					plan_command_destroy(&plan_action.commands[i]);
-					return -1;
-				}
-			}
-			string_vector_push_back(&plan_action.commands[i].args, value);
+	return utils_vector_push_back(&plan->actions, &plan_action);
+}
+
+int plan_action_add_raw_command(plan_t *plan, plan_action_t *plan_action, utils_vector_t *args, utils_vector_t *env, const char *cwd) {
+	plan_command_t plan_command = {
+		.cwd = NULL,
+	};
+	string_vector_init(&plan_command.args);
+	utils_vector_init(&plan_command.env, sizeof(plan_var_t));
+
+	utils_vector_typed_foreach (char *, str, args) {
+		char *value = plan_expand_string(plan, NULL, 0, *str);
+		if (!value) {
+			// TODO : avoid leak
+			return -1;
 		}
+		string_vector_push_back(&plan_command.args, value);
 	}
-	utils_vector_push_back(&plan->actions, &plan_action);
+
+	// TODO : parse env
+	
+	if (cwd) plan_command.cwd = xstrdup(cwd);
+
+	if (!utils_vector_push_back(&plan_action->commands, &plan_command)) {
+		plan_command_destroy(&plan_command);
+		return -1;
+	}
 	return 0;
 }
 
-int plan_add_command(plan_t *plan, int action, const char *subject, const char *arg, ...) {
-	utils_vector_t command;
-	string_vector_init(&command);
+int plan_action_add_command(plan_t *plan, plan_action_t *plan_action, command_t *command) {
+	return plan_action_add_raw_command(plan, plan_action, &command->args, &command->env, command->cwd);
+}
+
+int plan_add_commands(plan_t *plan, int action, const char *subject, utils_vector_t *commands) {
+	plan_action_t *plan_action = plan_add_action(plan, action, subject);
+	if (!plan_action) return -1;
+	utils_vector_typed_foreach (command_t, command, commands) {
+		if (plan_action_add_command(plan, plan_action, command) < 0) return -1;
+	}
+	return 0;
+}
+
+int plan_add_simple_command(plan_t *plan, int action, const char *subject, const char *arg, ...) {
+	utils_vector_t command_args;
+	string_vector_init(&command_args);
 	va_list args;
 	va_start(args, arg);
 	while (arg) {
-		string_vector_push_back(&command, (char*)arg);
+		string_vector_push_back(&command_args, (char*)arg);
 		arg = va_arg(args, const char *);
 	}
 	va_end(args);
 
-	int ret = plan_add_action(plan, action, subject, &command, 1);
-	utils_vector_destroy(&command);
-	return ret;
+	plan_action_t *plan_action = plan_add_action(plan, action, subject);
+	if (!plan_action) {
+error:
+		utils_vector_destroy(&command_args);
+		return -1;
+	}
+
+	if (plan_action_add_raw_command(plan, plan_action, &command_args, NULL, NULL) < 0) goto error;
+	utils_vector_destroy(&command_args);
+	return 0;
 }
 
-int plan_add_commands(plan_t *plan, int action, const char *subject, const char *arg, ...) {
-	utils_vector_t commands;
-	utils_vector_init(&commands, sizeof(utils_vector_t));
+int plan_add_simple_commands(plan_t *plan, int action, const char *subject, const char *arg, ...) {
+	plan_action_t *plan_action = plan_add_action(plan, action, subject);
+	if (!plan_action) return -1;
+
 	utils_vector_t current_command;
 	string_vector_init(&current_command);
 
 	va_list args;
 	va_start(args, arg);
 
+	int ret = 0;
 	for (;;) {
 		if (!arg) {
 			// a NULL mark the end of a command
-			utils_vector_push_back(&commands, &current_command);
+			if (plan_action_add_raw_command(plan, plan_action, &current_command, NULL, NULL) < 0) {
+				ret = -1;
+				break;
+			}
 
 			arg = va_arg(args, const char *);
 			if (!arg) {
 				// two NULL mark the final end
 				break;
 			}
-			string_vector_init(&current_command);
+			utils_vector_clear(&current_command);
 		} else {
 			string_vector_push_back(&current_command, (char*)arg);
 			arg = va_arg(args, const char *);
@@ -162,11 +197,7 @@ int plan_add_commands(plan_t *plan, int action, const char *subject, const char 
 	}
 	va_end(args);
 
-	int ret = plan_add_action(plan, action, subject, commands.data, commands.count);
-	utils_vector_typed_foreach (utils_vector_t, command, &commands) {
-		utils_vector_destroy(command);
-	}
-	utils_vector_destroy(&commands);
+	utils_vector_destroy(&current_command);
 	return ret;
 }
 
@@ -187,7 +218,7 @@ static int plan_fetch_source(plan_t *plan, source_t *source) {
 			assert(source->commit);
 			snprintf(ref, sizeof(ref), "refs/tags/%s", source->commit);
 		}
-		return plan_add_commands(plan, ACTION_FETCH, source->name,
+		return plan_add_simple_commands(plan, ACTION_FETCH, source->name,
 			"git", "-C", "${source_dir}", "init", NULL,
 			"git", "-C", "${source_dir}", "remote", "add", "origin", source->git, NULL,
 			"git", "-C", "${source_dir}", "fetch", "--depth=1", "origin", ref, NULL,
@@ -195,7 +226,7 @@ static int plan_fetch_source(plan_t *plan, source_t *source) {
 	case SOURCE_TAR:;
 		char tar_path[PATH_MAX];
 		snprintf(tar_path, sizeof(tar_path), "%s/%s", plan->config->source_dir, get_basename(source->tar));
-		return plan_add_command(plan, ACTION_FETCH, source->name, "curl", "-L", "-o", tar_path, source->tar, NULL);
+		return plan_add_simple_command(plan, ACTION_FETCH, source->name, "curl", "-L", "-o", tar_path, source->tar, NULL);
 		// TODO : check sum
 	}
 	return 0;
@@ -206,7 +237,7 @@ static int plan_checkout_source(plan_t *plan, source_t *source) {
 
 	switch (source->type) {
 	case SOURCE_GIT:
-		plan_add_command(plan, ACTION_CHECKOUT, source->name, "git", "-C", "${source_dir}", "checkout", "--detach", source->tag ? source->tag : source->commit, NULL);
+		plan_add_simple_command(plan, ACTION_CHECKOUT, source->name, "git", "-C", "${source_dir}", "checkout", "--detach", source->tag ? source->tag : source->commit, NULL);
 		break;
 	}
 	return 0;
@@ -223,8 +254,7 @@ static int plan_prepare_source(plan_t *plan, source_t *source) {
 	plan_install_source_build_dependencies(plan, source);
 
 	if (plan_patch_source(plan, source) < 0) return -1;
-	if (source->prepare.count > 0) plan_add_action(plan, ACTION_PREPARE, source->name, &source->prepare, 1);
-	return 0;
+	return plan_add_commands(plan, ACTION_PREPARE, source->name, &source->prepare);
 }
 
 int plan_add_source(plan_t *plan, source_t *source, int action) {
@@ -258,16 +288,13 @@ static int plan_install_package_dependencies(plan_t *plan, package_t *package) {
 static int plan_configure_package(plan_t *plan, package_t *package) {
 	if (plan_install_package_build_dependencies(plan, package) < 0) return -1;
 	if (plan_install_package_dependencies(plan, package) < 0) return -1;
-	// TODO : use build system
-	if (package->configure.count > 0) plan_add_action(plan, ACTION_CONFIGURE, package->name, &package->configure, 1);
+	return plan_add_commands(plan, ACTION_CONFIGURE, package->name, &package->configure);
 	return 0;
 }
 
 static int plan_build_package(plan_t *plan, package_t *package) {
 	if (plan_configure_package(plan, package) < 0) return -1;
-	// TODO : use build system
-	if (package->build.count > 0) plan_add_action(plan, ACTION_BUILD, package->name, &package->build, 1);
-	return 0;
+	return plan_add_commands(plan, ACTION_BUILD, package->name, &package->build);
 }
 
 int plan_add_package(plan_t *plan, package_t *package, int action) {
@@ -318,8 +345,9 @@ static int plan_command_execute(plan_command_t *plan_command) {
 
 static int plan_action_execute(plan_action_t *plan_action, size_t index, size_t total) {
 	fprintf(stderr, "[%zu/%zu] %s %s\n", index + 1, total, action_to_string(plan_action->action), plan_action->subject);
-	for (size_t i = 0; i < plan_action->commands_count; i++) {
-		if (plan_command_execute(&plan_action->commands[i]) < 0) return -1;
+
+	utils_vector_typed_foreach (plan_command_t, plan_command, &plan_action->commands) {
+		if (plan_command_execute(plan_command) < 0) return -1;
 	}
 	return 0;
 }
@@ -332,8 +360,8 @@ int plan_execute(plan_t *plan) {
 }
 
 static void plan_action_destroy(plan_action_t *plan_action) {
-	for (size_t i = 0; i < plan_action->commands_count; i++) {
-		plan_command_destroy(&plan_action->commands[i]);
+	utils_vector_typed_foreach (plan_command_t, plan_command, &plan_action->commands) {
+		plan_command_destroy(plan_command);
 	}
 	free(plan_action->subject);
 }
