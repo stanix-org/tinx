@@ -1,5 +1,6 @@
 #include <libutils/string.h>
 #include <tinx.h>
+#include <stdarg.h>
 #include <limits.h>
 #include <assert.h>
 
