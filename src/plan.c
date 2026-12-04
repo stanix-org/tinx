@@ -134,6 +134,7 @@ int plan_action_add_command(plan_t *plan, plan_action_t *plan_action, command_t 
 }
 
 int plan_add_commands(plan_t *plan, int action, const char *subject, utils_vector_t *commands) {
+	if (commands->count < 1) return 0;
 	plan_action_t *plan_action = plan_add_action(plan, action, subject);
 	if (!plan_action) return -1;
 	utils_vector_typed_foreach (command_t, command, commands) {

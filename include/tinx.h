@@ -6,7 +6,6 @@
 
 typedef struct source source_t;
 typedef struct package package_t;
-typedef struct build_system build_system_t;
 
 typedef struct author {
 	char *name;
@@ -59,18 +58,7 @@ struct package {
 	char *website;
 	char *source_name;
 	source_t *source;
-	char *build_system_name;
-	build_system_t *build_system;
 	int type;
-};
-
-struct build_system {
-	utils_vector_t build_dependencies_names;
-	utils_vector_t build_dependencies;
-	utils_vector_t configure;
-	utils_vector_t build;
-	utils_vector_t install;
-	char *name;
 };
 
 #define PACKAGE_TOOL 1
@@ -105,7 +93,6 @@ typedef struct repository {
 typedef struct site {
 	utils_vector_t sources;
 	utils_vector_t packages;
-	utils_vector_t build_systems;
 	utils_vector_t options;
 	utils_vector_t repositories;
 	utils_vector_t included_files;
@@ -210,7 +197,6 @@ site_t *site_load(const char *path);
 void site_free(site_t *site);
 source_t *site_get_source(site_t *site, const char *name);
 package_t *site_get_package(site_t *site, const char *name);
-build_system_t *site_get_build_system(site_t *site, const char *name);
 option_def_t *site_get_option_def(site_t *site, const char *name);
 const char *site_get_repository_url(site_t *site, const char *repository_name);
 

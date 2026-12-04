@@ -41,15 +41,6 @@ static void tool_constructor(void *ptr) {
 	utils_vector_init(&package->install, sizeof(command_t));
 }
 
-static void build_system_constructor(void *ptr) {
-	build_system_t *build_system = ptr;
-	string_vector_init(&build_system->build_dependencies_names);
-	utils_vector_init(&build_system->build_dependencies, sizeof(package_t));
-	string_vector_init(&build_system->configure);
-	string_vector_init(&build_system->build);
-	string_vector_init(&build_system->install);
-}
-
 static parser_table_t author_table = PARSER_DEFINE_TABLE(
 	NULL,
 	sizeof(author_t),
@@ -94,7 +85,6 @@ static parser_table_t package_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("revision",        offsetof(package_t, revision)),
 	PARSER_FIELD_STRING("description",     offsetof(package_t, description)),
 	PARSER_FIELD_STRING("website",         offsetof(package_t, website)),
-	PARSER_FIELD_STRING("build_system",    offsetof(package_t, build_system_name)),
 	PARSER_FIELD_ARRAY("configure",        offsetof(package_t, configure), PARSER_TABLE(&command_table)),
 	PARSER_FIELD_ARRAY("build",            offsetof(package_t, configure), PARSER_TABLE(&command_table)),
 	PARSER_FIELD_ARRAY("install",          offsetof(package_t, configure), PARSER_TABLE(&command_table)),
@@ -112,23 +102,12 @@ static parser_table_t tool_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("revision",        offsetof(package_t, revision)),
 	PARSER_FIELD_STRING("description",     offsetof(package_t, description)),
 	PARSER_FIELD_STRING("website",         offsetof(package_t, website)),
-	PARSER_FIELD_STRING("build_system",    offsetof(package_t, build_system_name)),
 	PARSER_FIELD_STRING_ARRAY("configure", offsetof(package_t, configure)),
 	PARSER_FIELD_ARRAY("configure",        offsetof(package_t, configure), PARSER_TABLE(&command_table)),
 	PARSER_FIELD_ARRAY("build",            offsetof(package_t, configure), PARSER_TABLE(&command_table)),
 	PARSER_FIELD_ARRAY("install",          offsetof(package_t, configure), PARSER_TABLE(&command_table)),
 	PARSER_FIELD_STRING_ARRAY("build_dependencies", offsetof(package_t, build_dependencies_names)),
 	PARSER_FIELD_STRING_ARRAY("dependencies",       offsetof(package_t,	dependencies_names)),
-);
-
-static parser_table_t build_system_table = PARSER_DEFINE_TABLE(
-	build_system_constructor,
-	sizeof(build_system_t),
-	PARSER_FIELD_STRING("name",                     offsetof(build_system_t, name)),
-	PARSER_FIELD_STRING_ARRAY("configure",          offsetof(build_system_t, configure)),
-	PARSER_FIELD_STRING_ARRAY("build",              offsetof(build_system_t, build)),
-	PARSER_FIELD_STRING_ARRAY("install",            offsetof(build_system_t, install)),
-	PARSER_FIELD_STRING_ARRAY("build_dependencies", offsetof(build_system_t, build_dependencies_names)),
 );
 
 static parser_table_t option_def_table = PARSER_DEFINE_TABLE(
@@ -164,7 +143,6 @@ static parser_table_t site_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_ARRAY("sources",       offsetof(site_t, sources),       PARSER_TABLE(&source_table)),
 	PARSER_FIELD_ARRAY("packages",      offsetof(site_t, packages),      PARSER_TABLE(&package_table)),
 	PARSER_FIELD_ARRAY("tools",         offsetof(site_t, packages),      PARSER_TABLE(&tool_table)),
-	PARSER_FIELD_ARRAY("build_systems", offsetof(site_t, build_systems), PARSER_TABLE(&build_system_table)),
 );
 
 static void site_load_file(site_t *site, const char *path) {
@@ -272,13 +250,6 @@ static int site_check_package(site_t *site, package_t *package) {
 	}
 
 	int ret = 0;
-	if (package->build_system_name) {
-		package->build_system = site_get_build_system(site, package->build_system_name);
-		if (!package->build_system) {
-			error("unknown build system '%s' for package '%s'", package->name);
-			ret = -1;
-		}
-	}
 
 	utils_vector_typed_foreach (char *, build_dependency_name, &package->build_dependencies_names) {
 		package_t *build_dependency = site_get_package(site, *build_dependency_name);
@@ -302,32 +273,11 @@ static int site_check_package(site_t *site, package_t *package) {
 	return ret;
 }
 
-static int site_check_build_system(site_t *site, build_system_t *build_system) {
-	if (!build_system->name) {
-		error("build_systems must have a name");
-		return -1;
-	}
-
-	int ret = 0;
-
-	utils_vector_typed_foreach (char *, build_dependency_name, &build_system->build_dependencies_names) {
-		build_system_t *build_dependency = site_get_build_system(site, *build_dependency_name);
-		if (!build_dependency) {
-			error("unknown package '%s' as build dependency for build_system '%s'", *build_dependency_name, build_system->name);
-			ret = -1;
-			continue;
-		}
-		utils_vector_push_back(&build_system->build_dependencies, &build_dependency);
-	}
-	return ret;
-}
-
 site_t *site_load(const char *path) {
 	site_t *site = xzalloc(sizeof(site_t));
 
 	utils_vector_init(&site->sources,       sizeof(source_t));
 	utils_vector_init(&site->packages,      sizeof(package_t));
-	utils_vector_init(&site->build_systems, sizeof(build_system_t));
 	utils_vector_init(&site->options,       sizeof(option_def_t));
 	utils_vector_init(&site->repositories,  sizeof(repository_t));
 	string_vector_init(&site->imports);
@@ -342,9 +292,6 @@ site_t *site_load(const char *path) {
 	}
 	utils_vector_typed_foreach (package_t, package, &site->packages) {
 		if (site_check_package(site, package) < 0) ret = -1;
-	}
-	utils_vector_typed_foreach (build_system_t, build_system, &site->build_systems) {
-		if (site_check_build_system(site, build_system) < 0) ret = -1;
 	}
 
 	if (ret == -1) exit(1);
@@ -406,16 +353,6 @@ static void package_destroy(package_t *package) {
 	free(package->revision);
 	free(package->description);
 	free(package->source_name);
-	free(package->build_system_name);
-}
-
-static void build_system_destroy(build_system_t *build_system) {
-	string_vector_destroy(&build_system->build_dependencies_names);
-	utils_vector_destroy(&build_system->build_dependencies);
-	string_vector_destroy(&build_system->configure);
-	string_vector_destroy(&build_system->build);
-	string_vector_destroy(&build_system->install);
-	free(build_system->name);
 }
 
 static void option_def_destroy(option_def_t *option_def) {
@@ -435,9 +372,6 @@ void site_free(site_t *site) {
 	utils_vector_typed_foreach (package_t, package, &site->packages) {
 		package_destroy(package);
 	}
-	utils_vector_typed_foreach (build_system_t, build_system, &site->build_systems) {
-		build_system_destroy(build_system);
-	}
 	utils_vector_typed_foreach (option_def_t, option_def, &site->options) {
 		option_def_destroy(option_def);
 	}
@@ -447,7 +381,6 @@ void site_free(site_t *site) {
 	author_destroy(&site->author);
 	utils_vector_destroy(&site->sources);
 	utils_vector_destroy(&site->packages);
-	utils_vector_destroy(&site->build_systems);
 	utils_vector_destroy(&site->options);
 	utils_vector_destroy(&site->repositories);
 	string_vector_destroy(&site->imports);
@@ -477,15 +410,6 @@ option_def_t *site_get_option_def(site_t *site, const char *name) {
 	utils_vector_typed_foreach (option_def_t, option_def, &site->options) {
 		if (!strcmp(option_def->name, name)) {
 			return option_def;
-		}
-	}
-	return NULL;
-}
-
-build_system_t *site_get_build_system(site_t *site, const char *name) {
-	utils_vector_typed_foreach (build_system_t, build_system, &site->build_systems) {
-		if (!strcmp(build_system->name, name)) {
-			return build_system;
 		}
 	}
 	return NULL;
