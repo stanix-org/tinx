@@ -86,8 +86,8 @@ static parser_table_t package_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("description",     offsetof(package_t, description)),
 	PARSER_FIELD_STRING("website",         offsetof(package_t, website)),
 	PARSER_FIELD_ARRAY("configure",        offsetof(package_t, configure), PARSER_TABLE(&command_table)),
-	PARSER_FIELD_ARRAY("build",            offsetof(package_t, configure), PARSER_TABLE(&command_table)),
-	PARSER_FIELD_ARRAY("install",          offsetof(package_t, configure), PARSER_TABLE(&command_table)),
+	PARSER_FIELD_ARRAY("build",            offsetof(package_t, build), PARSER_TABLE(&command_table)),
+	PARSER_FIELD_ARRAY("install",          offsetof(package_t, install), PARSER_TABLE(&command_table)),
 	PARSER_FIELD_STRING_ARRAY("build_dependencies", offsetof(package_t, build_dependencies_names)),
 	PARSER_FIELD_STRING_ARRAY("dependencies",       offsetof(package_t,	dependencies_names)),
 );
@@ -102,10 +102,9 @@ static parser_table_t tool_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("revision",        offsetof(package_t, revision)),
 	PARSER_FIELD_STRING("description",     offsetof(package_t, description)),
 	PARSER_FIELD_STRING("website",         offsetof(package_t, website)),
-	PARSER_FIELD_STRING_ARRAY("configure", offsetof(package_t, configure)),
 	PARSER_FIELD_ARRAY("configure",        offsetof(package_t, configure), PARSER_TABLE(&command_table)),
-	PARSER_FIELD_ARRAY("build",            offsetof(package_t, configure), PARSER_TABLE(&command_table)),
-	PARSER_FIELD_ARRAY("install",          offsetof(package_t, configure), PARSER_TABLE(&command_table)),
+	PARSER_FIELD_ARRAY("build",            offsetof(package_t, build), PARSER_TABLE(&command_table)),
+	PARSER_FIELD_ARRAY("install",          offsetof(package_t, install), PARSER_TABLE(&command_table)),
 	PARSER_FIELD_STRING_ARRAY("build_dependencies", offsetof(package_t, build_dependencies_names)),
 	PARSER_FIELD_STRING_ARRAY("dependencies",       offsetof(package_t,	dependencies_names)),
 );
