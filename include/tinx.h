@@ -124,14 +124,8 @@ typedef struct plan_var {
 	char *value;
 } plan_var_t;
 
-typedef struct plan_command {
-	utils_vector_t args;
-	utils_vector_t env;
-	char *cwd;
-} plan_command_t;
-
 typedef struct plan_action {
-	utils_vector_t commands;
+	void *data;
 	char *subject;
 	int action;
 } plan_action_t;
@@ -221,11 +215,7 @@ const char *config_get_source_dir(config_t *config, source_t *source, char *buf,
 const char *config_get_package_build_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
 
 plan_t *plan_create(config_t *config);
-plan_action_t *plan_add_action(plan_t *plan, int action, const char *subject);
-int plan_action_add_command(plan_t *plan, plan_action_t *plan_action, utils_vector_t *variables, command_t *command);
-int plan_add_commands(plan_t *plan, int action, const char *subject, utils_vector_t *variables, utils_vector_t *commands);
-int plan_add_simple_command(plan_t *plan, int action, const char *subject, utils_vector_t *variables, const char *command, ...);
-int plan_add_simple_commands(plan_t *plan, int action, const char *subject, utils_vector_t *variables, const char *commands, ...);
+int plan_add_action(plan_t *plan, int action, const char *subject, void *data);
 int plan_add_source(plan_t *plan, source_t *source, int action);
 int plan_add_package(plan_t *plan, package_t *package, int action);
 void plan_print(plan_t *plan);
