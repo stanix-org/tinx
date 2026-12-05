@@ -269,6 +269,16 @@ static int site_check_package(site_t *site, package_t *package) {
 		}
 		utils_vector_push_back(&package->dependencies, &dependency);
 	}
+
+	if (package->source_name) {
+		source_t *source = site_get_source(site, package->source_name);
+		if (!source) {
+			error("unknown source '%s' for package '%s'", package->source_name, package->name);
+			ret = -1;
+		} else {
+			package->source = source;
+		}
+	}
 	return ret;
 }
 

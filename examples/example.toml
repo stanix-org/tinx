@@ -40,7 +40,7 @@ configure = [
 ]
 
 build = [
-	{ args = ["cmake", "--build", "${build_dir}", "--parrallelism=${parrallelism}"] },
+	{ args = ["cmake", "--build", "${build_dir}", "--parallelism=${parallelism}"] },
 ]
 install = [
 	{ 

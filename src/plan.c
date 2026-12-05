@@ -33,6 +33,9 @@ static const char *plan_get_value(plan_t *plan, variable_t *variables, size_t va
 
 	// TODO : remove this
 	if (!strcmp(name, "source_dir")) return "/path/to/source/dir";
+	if (!strcmp(name, "build_dir")) return "/path/to/build/dir";
+	if (!strcmp(name, "top")) return "/path/to/top";
+	if (!strcmp(name, "parallelism")) return "1";
 
 
 	return NULL;
@@ -290,13 +293,20 @@ static int plan_install_package_dependencies(plan_t *plan, package_t *package) {
 static int plan_configure_package(plan_t *plan, package_t *package) {
 	if (plan_install_package_build_dependencies(plan, package) < 0) return -1;
 	if (plan_install_package_dependencies(plan, package) < 0) return -1;
+	if (package->source && plan_add_source(plan, package->source, ACTION_PREPARE) < 0) return -1;
 	return plan_add_commands(plan, ACTION_CONFIGURE, package->name, &package->configure);
 	return 0;
 }
 
 static int plan_build_package(plan_t *plan, package_t *package) {
 	if (plan_configure_package(plan, package) < 0) return -1;
+
 	return plan_add_commands(plan, ACTION_BUILD, package->name, &package->build);
+}
+
+static int plan_install_package(plan_t *plan, package_t *package) {
+	// TODO : install
+	return plan_build_package(plan, package);
 }
 
 int plan_add_package(plan_t *plan, package_t *package, int action) {
@@ -305,6 +315,8 @@ int plan_add_package(plan_t *plan, package_t *package, int action) {
 		return plan_configure_package(plan, package);
 	case ACTION_BUILD:
 		return plan_build_package(plan, package);
+	case ACTION_INSTALL:
+		return plan_install_package(plan, package);
 	}
 	return 0;
 }
@@ -319,13 +331,19 @@ static const char *action_to_string(int action) {
 		return "patch";
 	case ACTION_PREPARE:
 		return "prepare";
+	case ACTION_CONFIGURE:
+		return "configure";
+	case ACTION_BUILD:
+		return "build";
+	case ACTION_INSTALL:
+		return "install";
 	default:
 		return "unknown";
 	}
 }
 
 static void plan_action_print(plan_action_t *plan_action) {
-	fprintf(stderr, "%s %s\n", action_to_string(plan_action->action), plan_action->subject);
+	fprintf(stderr, "%-9s %s\n", action_to_string(plan_action->action), plan_action->subject);
 }
 
 

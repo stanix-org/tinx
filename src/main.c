@@ -12,6 +12,9 @@ void help(void) {
 	puts("checkout SOURCE...       : checkout sources");
 	puts("patch SOURCE...          : patch sources");
 	puts("prepare SOURCE...        : prepare sources");
+	puts("configure PACKAGE...     : configure packages");
+	puts("build PACKAGE...         : build packages");
+	puts("install PACKAGE...       : install packages");
 }
 
 static int init(config_t *config) {
@@ -49,7 +52,22 @@ static int do_source(config_t *config, int action, int argc, char **argv) {
 			error("unknown source '%s'", argv[i]);
 			return 1;
 		}
-		plan_add_source(plan, source, action);
+		if (plan_add_source(plan, source, action) < 0) return 1;
+	}
+	int ret = do_plan(plan);
+	plan_free(plan);
+	return ret;
+}
+
+static int do_package(config_t *config, int action, int argc, char **argv) {
+	plan_t *plan = plan_create(config);
+	for (int i = 0; i < argc; i++) {
+		package_t *package = site_get_package(config->site, argv[i]);
+		if (!package) {
+			error("unknown package '%s'", argv[i]);
+			return 1;
+		}
+		if (plan_add_package(plan, package, action) < 0) return 1;
 	}
 	int ret = do_plan(plan);
 	plan_free(plan);
@@ -130,6 +148,12 @@ int main(int argc, char **argv) {
 		return do_source(config, ACTION_PATCH, argc - i, &argv[i]);
 	} else if (!strcmp(command, "prepare")) {
 		return do_source(config, ACTION_PREPARE, argc - i, &argv[i]);
+	} else if (!strcmp(command, "configure")) {
+		return do_package(config, ACTION_CONFIGURE, argc - i, &argv[i]);
+	} else if (!strcmp(command, "build")) {
+		return do_package(config, ACTION_BUILD, argc - i, &argv[i]);
+	} else if (!strcmp(command, "install")) {
+		return do_package(config, ACTION_INSTALL, argc - i, &argv[i]);
 	} else {
 		error("unknown command '%s'", command);
 		return 1;
