@@ -3,9 +3,10 @@
 
 void help(void) {
 	puts("usage : tinx [OPTIONS] COMMAND [ARGS]");
-	puts("-C dir       : specify the build directory");
-	puts("--reinit     : reinitalize a build directory");
-	puts("--repository : specify a repository");
+	puts("-C dir        : specify the build directory");
+	puts("--reinit      : reinitalize a build directory");
+	puts("--repository  : specify a repository");
+	puts("--parallelism : number of parallel processes to run (0 for the number of cpus)");
 	puts("init SITE [SITE-OPTIONS] : initalize a build directory");
 	puts("check                    : check if the build directory and site are valid");
 	puts("fetch   SOURCE...        : fetch sources");
@@ -78,20 +79,36 @@ int main(int argc, char **argv) {
 	int reinit = 0;
 	int i = 1;
 	const char *repository = NULL;
+	long parallelism = -1;
 	while (i < argc) {
 		if (!strcmp(argv[i], "-C")) {
 			i++;
 			if (i >= argc) {
 				error("-C require an argument");
+				return 1;
 			}
-			change_cwd(argv[i]);
+			os_change_cwd(argv[i]);
 			i++;
 		} else if (!strcmp(argv[i], "--repository")) {
 			i++;
 			if (i >= argc) {
 				error("--repository require an argument");
+				return 1;
 			}
 			repository = argv[i];
+			i++;
+		} else if (!strcmp(argv[i], "--parallelism")) {
+			i++;
+			if (i >= argc) {
+				error("--parallelism require an argument");
+				return 1;
+			}
+			char *end;
+			parallelism = strtol(argv[i], &end, 10);
+			if (*end || end == argv[i] || parallelism < 0) {
+				error("invalid parallelism '%s'", argv[i]);
+				return 1;
+			}
 			i++;
 		} else if (!strcmp(argv[i], "--reinit")) {
 			reinit = 1;
@@ -135,6 +152,7 @@ int main(int argc, char **argv) {
 	config_load(config);
 
 	if (repository) config_set_repository(config, repository);
+	if (parallelism != -1) config->parallelism = parallelism;
 
 	if (!strcmp(command, "init")) {
 		return init(config);

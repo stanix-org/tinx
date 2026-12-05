@@ -3,6 +3,7 @@
 
 #include <libutils/vector.h>
 #include <toml/toml.h>
+#include <stdbool.h>
 
 typedef struct source source_t;
 typedef struct package package_t;
@@ -115,6 +116,7 @@ typedef struct config {
 	char *source_dir;
 	char *repository;
 	const char *repository_url;
+	long parallelism;
 } config_t;
 
 typedef struct plan_var {
@@ -155,6 +157,7 @@ struct parser_type {
 #define PARSER_TYPE_STRING 1
 #define PARSER_TYPE_ARRAY  2
 #define PARSER_TYPE_TABLE  3
+#define PARSER_TYPE_LONG   4
 
 #define PARSER_STRING() { \
 	.type = PARSER_TYPE_STRING, \
@@ -169,6 +172,10 @@ struct parser_type {
 	.table = _table, \
 }
 
+#define PARSER_LONG() { \
+	.type = PARSER_TYPE_LONG, \
+}
+
 struct parser_field {
 	const char *name;
 	size_t offset;
@@ -179,6 +186,7 @@ struct parser_field {
 #define PARSER_FIELD_STRING(name, offset) PARSER_FIELD(name, offset, PARSER_STRING())
 #define PARSER_FIELD_ARRAY(name, offset, ...) PARSER_FIELD(name, offset, PARSER_ARRAY(__VA_ARGS__))
 #define PARSER_FIELD_TABLE(name, offset, table) PARSER_FIELD(name, offset, PARSER_TABLE(table))
+#define PARSER_FIELD_LONG(name, offset) PARSER_FIELD(name, offset, PARSER_LONG())
 
 // an array of strings is a common thing
 #define PARSER_FIELD_STRING_ARRAY(name, offset) PARSER_FIELD_ARRAY(name, offset, PARSER_STRING())
@@ -233,7 +241,6 @@ void *xmalloc(size_t size);
 void *xzalloc(size_t size);
 FILE *xfopen(const char *path, const char *mode);
 int file_exist(const char *path);
-void change_cwd(const char *path);
 const char *get_basename(const char *path);
 const char *get_dirname(char *buf, size_t buf_size, const char *path);
 const char *get_realpath(char *buf, size_t buf_size, const char *path);
@@ -242,4 +249,8 @@ void string_vector_push_back(utils_vector_t *vector, char *str);
 void string_vector_destroy(utils_vector_t *vector);
 void string_vector_copy(utils_vector_t *dest, utils_vector_t *src);
 
+// os specific stuff
+bool os_change_cwd(const char *path);
+const char *os_get_cwd(char *buf, size_t buf_size);
+long os_get_nproc(void);
 #endif

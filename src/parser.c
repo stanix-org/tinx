@@ -18,6 +18,8 @@ static int parser_type_to_toml_type(parser_type_t *type) {
 		return TOML_TYPE_ARRAY;
 	case PARSER_TYPE_TABLE:
 		return TOML_TYPE_TABLE;
+	case PARSER_TYPE_LONG:
+		return TOML_TYPE_INTEGER;
 	default:
 		__builtin_unreachable();
 	}
@@ -31,6 +33,8 @@ static const char *parser_type_to_str(parser_type_t *type) {
 		return "an array";
 	case PARSER_TYPE_TABLE:
 		return "a table";
+	case PARSER_TYPE_LONG:
+		return "an integer";
 	default:
 		__builtin_unreachable();
 	}
@@ -44,6 +48,8 @@ static size_t parser_type_size(parser_type_t *type) {
 		return sizeof(utils_vector_t);
 	case PARSER_TYPE_TABLE:
 		return type->table->size;
+	case PARSER_TYPE_LONG:
+		return sizeof(long);
 	default:
 		__builtin_unreachable();
 	}
@@ -116,6 +122,9 @@ static void parser_value(parser_type_t *type, void *ptr, const char *name, toml_
 		break;
 	case PARSER_TYPE_TABLE:
 		parser_table(type->table, ptr, name, &value->table);
+		break;
+	case PARSER_TYPE_LONG:
+		*(long *)ptr = value->integer.value;
 		break;
 	}
 }

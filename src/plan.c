@@ -49,9 +49,6 @@ static const char *plan_get_value(plan_t *plan, utils_vector_t *variables, const
 	if (option_def) return option_def->default_value;
 
 	if (!strcmp(name, "top")) return plan->config->site_dir;
-	// TODO : remove this
-	if (!strcmp(name, "parallelism")) return "1";
-
 
 	return NULL;
 }
@@ -344,6 +341,9 @@ int plan_add_package(plan_t *plan, package_t *package, int action) {
 	add_variable(&variables, "build_dir", config_get_package_build_dir(plan->config, package, build_buf, sizeof(build_buf)));
 	add_variable(&variables, "version", package->version);
 	add_variable(&variables, "revision", package->revision);
+	char parallelism[64];
+	snprintf(parallelism, sizeof(parallelism), "%ld", plan->config->parallelism ? plan->config->parallelism : os_get_nproc());
+	add_variable(&variables, "parallelism", parallelism);
 
 	int ret = 0;
 	switch (action) {

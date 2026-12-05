@@ -15,6 +15,7 @@ static parser_table_t config_desc_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("repository",       offsetof(config_t, repository)),
 	PARSER_FIELD_STRING("source_directory", offsetof(config_t, source_dir)),
 	PARSER_FIELD_STRING("source_dir",       offsetof(config_t, source_dir)),
+	PARSER_FIELD_LONG("parallelism",        offsetof(config_t, parallelism)),
 	PARSER_FIELD_ARRAY("options",           offsetof(config_t, options), PARSER_TABLE(&option_table)),
 );
 
@@ -89,7 +90,10 @@ void config_write(config_t *config, const char *path) {
 	fprintf(file, "[config]\n");
 	fprintf(file, "site_directory = \"%s\"\n", config->site_dir);
 	if (config->repository) {
-		fprintf(file, "repository = \"%s\"", config->repository);
+		fprintf(file, "repository = \"%s\"\n", config->repository);
+	}
+	if (config->parallelism != 0) {
+		fprintf(file, "parallelism = %ld\n", config->parallelism);
 	}
 	if (config->options.count > 0) {
 		fprintf(file, "options = {\n");

@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
-#include <unistd.h>
+#include <limits.h>
 
 static void oom(void) {
 	error("out of memory");
@@ -49,13 +49,6 @@ int file_exist(const char *path) {
 		return 1;
 	}
 	return 0;
-}
-
-void change_cwd(const char *path) {
-	if (chdir(path) < 0) {
-		error("%s : %s", path, strerror(errno));
-		exit(1);
-	}
 }
 
 const char *get_basename(const char *path) {
@@ -116,7 +109,7 @@ const char *get_realpath(char *buf, size_t buf_size, const char *path) {
 	} else {
 		// relative path
 		char cwd[PATH_MAX];
-		if (!getcwd(cwd, sizeof(cwd))) return NULL;
+		if (!os_get_cwd(cwd, sizeof(cwd))) return NULL;
 
 		// now put the two together
 		snprintf(abs_path, sizeof(abs_path), "%s/%s", cwd, path);
