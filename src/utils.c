@@ -106,6 +106,66 @@ const char *get_dirname(char *buf, size_t buf_size, const char *path) {
 	}
 }
 
+const char *get_realpath(char *buf, size_t buf_size, const char *path) {
+	// a lot of this code is taken from tlibc
+
+	// first let make an absolute path
+	char abs_path[PATH_MAX];
+	if (path[0] == '/') {
+		snprintf(abs_path, sizeof(abs_path), "%s", path);
+	} else {
+		// relative path
+		char cwd[PATH_MAX];
+		if (!getcwd(cwd, sizeof(cwd))) return NULL;
+
+		// now put the two together
+		snprintf(abs_path, sizeof(abs_path), "%s/%s", cwd, path);
+	}
+
+	// now create the final path without useless . .. and /
+
+	char *dest = buf;
+	char *src = abs_path;
+	char last = '\0';
+	while (*src) {
+		if (*src == '/') {
+			// "/./" are useless
+			if (!strncmp(src, "/./", 3) || !strcmp(src, "/.")) {
+				// skip the "/." but keep the last /
+				src += 2;
+				continue;
+			}
+
+			// multiple / next to each other is useless
+			if (last != '/') last = *(dest++) = *src;
+
+			// with "/../" we go back to parent
+			if (!strncmp(src, "/../", 4) || !strcmp(src, "/..")) {
+				// skip the "/.." but keep the last /
+				src += 3;
+
+				// if we have a / remove it
+				// don't remove if it is the first / else edge case like /.. won't work
+				if (dest > buf + 1 && *(dest - 1) == '/') {
+					dest--;
+				}
+
+				// remove until start or /
+				// NOTE : this work even on root because .. of root(nothing since we removed the /) is root(nothing)
+				while (dest > buf && *(dest - 1) != '/') dest--;
+				last = dest == buf ? '\0' : *(dest - 1);
+
+				continue;
+			}
+			src++;
+			continue;
+		}
+		last = *(dest++) = *(src++);
+	}
+	*dest = '\0';
+	return buf;
+}
+
 void string_vector_init(utils_vector_t *vector) {
 	utils_vector_init(vector, sizeof(char*));
 }

@@ -40,15 +40,19 @@ config_t *config_parse(const char *path) {
 	parser(&config_table, config, table);
 	toml_table_free(table);
 
-	if (!config->site_dir) {
+	if (config->site_dir) {
+		config_set_site_dir(config, config->site_dir);
+	} else {
 		error("%s : config file must have a site_directory", path);
 		exit(1);
 	}
 
 	if (!config->source_dir) {
+		char abs_buf[PATH_MAX];
 		char buf[PATH_MAX];
 		char source_dir[PATH_MAX];
-		snprintf(source_dir, sizeof(source_dir), "%s/src", get_dirname(buf, sizeof(buf), path));
+		const char *abs_path = get_realpath(abs_buf, sizeof(abs_buf), path);
+		snprintf(source_dir, sizeof(source_dir), "%s/src", get_dirname(buf, sizeof(buf), abs_path));
 		config->source_dir = xstrdup(source_dir);
 	}
 
@@ -123,7 +127,8 @@ option_t *config_get_option(config_t *config, const char *name) {
 
 void config_set_site_dir(config_t *config, const char *site_dir) {
 	free(config->site_dir);
-	config->site_dir = xstrdup(site_dir);
+	char buf[PATH_MAX];
+	config->site_dir = xstrdup(get_realpath(buf, sizeof(buf), site_dir));
 }
 
 void config_set_repository(config_t *config, const char *repository) {

@@ -34,7 +34,7 @@ static const char *plan_get_value(plan_t *plan, variable_t *variables, size_t va
 	// TODO : remove this
 	if (!strcmp(name, "source_dir")) return "/path/to/source/dir";
 	if (!strcmp(name, "build_dir")) return "/path/to/build/dir";
-	if (!strcmp(name, "top")) return "/path/to/top";
+	if (!strcmp(name, "top")) return plan->config->site_dir;
 	if (!strcmp(name, "parallelism")) return "1";
 
 
