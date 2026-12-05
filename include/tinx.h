@@ -243,4 +243,6 @@ void string_vector_copy(utils_vector_t *dest, utils_vector_t *src);
 bool os_change_cwd(const char *path);
 const char *os_get_cwd(char *buf, size_t buf_size);
 long os_get_nproc(void);
+bool os_mkdir_parents(const char *path);
+bool os_exec(utils_vector_t *args, utils_vector_t *env, const char *cwd);
 #endif

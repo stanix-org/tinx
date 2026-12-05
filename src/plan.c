@@ -217,7 +217,6 @@ static void plan_action_print(plan_action_t *plan_action) {
 	fprintf(stderr, "%-9s %s\n", action_to_string(plan_action->action), plan_action->subject);
 }
 
-
 void plan_print(plan_t *plan) {
 	fprintf(stderr, "current plan:\n");
 	utils_vector_typed_foreach (plan_action_t, plan_action, &plan->actions) {
@@ -225,20 +224,62 @@ void plan_print(plan_t *plan) {
 	}
 }
 
-static int plan_action_execute(plan_action_t *plan_action, size_t index, size_t total) {
-	fprintf(stderr, "[%zu/%zu] %s %s\n", index + 1, total, action_to_string(plan_action->action), plan_action->subject);
+static bool simple_exec(const char *cwd, const char *arg, ...) {
+	utils_vector_t command_args;
+	string_vector_init(&command_args);
 
-	switch (plan_action->action) {
-	default:
-		fprintf(stderr, "TODO : %s\n", action_to_string(plan_action->action));
+	va_list args;
+	va_start(args, arg);
+	while (arg) {
+		string_vector_push_back(&command_args, (char*)arg);
+		arg = va_arg(args, const char *);
+	}
+
+	bool ret = os_exec(&command_args, NULL, cwd);
+	utils_vector_destroy(&command_args);
+	return ret;
+}
+
+static int plan_fetch_source(plan_t *plan, source_t *source) {
+	char source_buf[PATH_MAX];
+	const char *source_dir = config_get_source_dir(plan->config, source, source_buf, sizeof(source_buf));
+	switch (source->type) {
+	case SOURCE_GIT:
+		if (!os_mkdir_parents(source_dir)) return -1;
+		if (!simple_exec(source_dir, "git", "init", NULL)) return -1;
+		if (!simple_exec(source_dir, "git", "remote", "add", "origin", source->git, NULL)) return -1;
+		char ref[256];
+		if (source->tag) {
+			snprintf(ref, sizeof(ref), "refs/tags/%s:refs/tags/%s", source->tag, source->tag);
+		} else {
+			assert(source->commit);
+			snprintf(ref, sizeof(ref), "%s", source->commit);
+		}
+		if (!simple_exec(source_dir, "git", "fetch", "--depth=1", ref, NULL)) return -1;
+		break;
+	case SOURCE_TAR:;
+		if (!os_mkdir_parents(source_dir)) return -1;
+		if (!simple_exec(plan->config->source_dir, "curl", "-L",  "-o", get_basename(source->tar), source->tar, NULL)) return -1;
 		break;
 	}
 	return 0;
 }
 
+static int plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t index, size_t total) {
+	fprintf(stderr, "[%zu/%zu] %s %s\n", index + 1, total, action_to_string(plan_action->action), plan_action->subject);
+
+	switch (plan_action->action) {
+	case ACTION_FETCH:
+		return plan_fetch_source(plan, plan_action->data);
+	default:
+		fprintf(stderr, "TODO : %s\n", action_to_string(plan_action->action));
+		return 0;
+	}
+}
+
 int plan_execute(plan_t *plan) {
 	utils_vector_typed_indexed_foreach (plan_action_t, plan_action, i, &plan->actions) {
-		if (plan_action_execute(plan_action, i, plan->actions.count) < 0) return -1;
+		if (plan_action_execute(plan, plan_action, i, plan->actions.count) < 0) return -1;
 	}
 	return 0;
 }

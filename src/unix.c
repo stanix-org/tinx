@@ -1,4 +1,5 @@
 #include <tinx.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <string.h>
 #include <errno.h>
@@ -25,4 +26,41 @@ long os_get_nproc(void) {
 #else
 	return 1;
 #endif
+}
+
+bool os_mkdir_parents(const char *path) {
+	char buf[PATH_MAX];
+	snprintf(buf, sizeof(buf), "%s", path);
+
+	char *dirs[PATH_MAX/2];
+	size_t dirs_count = 0;
+
+	for (size_t i = 0; buf[i]; i++) {
+		if (i < 1 || buf[i] != '/' || !buf[i + 1] || buf[i + 1] == '/') continue;
+		dirs[dirs_count++] = xstrndup(path, i);
+	}
+	dirs[dirs_count++] = xstrdup(path);
+
+	bool ret = true;
+
+	for (size_t i = 0; i < dirs_count; i++) {
+		if (mkdir(dirs[i], 0777) < 0 && errno != EEXIST) {
+			error("%s : %s", dirs[i], strerror(errno));
+			ret = false;
+			break;
+		}
+	}
+
+	for (size_t i = 0; i < dirs_count; i++) {
+		free(dirs[i]);
+	}
+	return ret;
+}
+
+bool os_exec(utils_vector_t *args, utils_vector_t *env, const char *cwd) {
+	utils_vector_typed_foreach (char *, arg, args) {
+		fprintf(stderr, "%s ", *arg);
+	}
+	fprintf(stderr, "\n");
+	return true;
 }
