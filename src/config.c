@@ -162,3 +162,18 @@ void config_set_option(config_t *config, const char *name, const char *value) {
 	};
 	utils_vector_push_back(&config->options, &option);
 }
+
+const char *config_get_source_dir(config_t *config, source_t *source, char *buf, size_t buf_size) {
+	switch (source->type) {
+	case SOURCE_DIR:
+		return get_realpath(buf, buf_size, source->dir);
+	default:
+		snprintf(buf, buf_size, "%s/%s", config->source_dir, source->name);
+		return buf;
+	}
+}
+
+const char *config_get_package_build_dir(config_t *config, package_t *package, char *buf, size_t buf_size) {
+	(void)config;
+	return get_realpath(buf, buf_size, package->name);
+}

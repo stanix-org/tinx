@@ -160,8 +160,11 @@ const char *get_realpath(char *buf, size_t buf_size, const char *path) {
 			src++;
 			continue;
 		}
+		if ((size_t)(dest - buf) >= buf_size) return NULL;
 		last = *(dest++) = *(src++);
+		buf_size--;
 	}
+	if ((size_t)(dest - buf) >= buf_size) return NULL;
 	*dest = '\0';
 	return buf;
 }
