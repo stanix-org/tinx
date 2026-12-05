@@ -240,14 +240,15 @@ static bool simple_exec(const char *cwd, const char *arg, ...) {
 	return ret;
 }
 
-static int plan_fetch_source(plan_t *plan, source_t *source) {
+static bool plan_fetch_source(plan_t *plan, source_t *source) {
 	char source_buf[PATH_MAX];
 	const char *source_dir = config_get_source_dir(plan->config, source, source_buf, sizeof(source_buf));
 	switch (source->type) {
 	case SOURCE_GIT:
-		if (!os_mkdir_parents(source_dir)) return -1;
-		if (!simple_exec(source_dir, "git", "init", NULL)) return -1;
-		if (!simple_exec(source_dir, "git", "remote", "add", "origin", source->git, NULL)) return -1;
+		if (!os_mkdir_parents(source_dir)) return false;
+		// we use -b to avoid the warning
+		if (!simple_exec(source_dir, "git", "init", "-b", "master", NULL)) return false;
+		if (!simple_exec(source_dir, "git", "remote", "add", "origin", source->git, NULL) && !simple_exec(source_dir, "git", "remote", "set-url", "origin", source->git, NULL)) return false;
 		char ref[256];
 		if (source->tag) {
 			snprintf(ref, sizeof(ref), "refs/tags/%s:refs/tags/%s", source->tag, source->tag);
@@ -255,31 +256,53 @@ static int plan_fetch_source(plan_t *plan, source_t *source) {
 			assert(source->commit);
 			snprintf(ref, sizeof(ref), "%s", source->commit);
 		}
-		if (!simple_exec(source_dir, "git", "fetch", "--depth=1", ref, NULL)) return -1;
+		if (!simple_exec(source_dir, "git", "fetch", "--depth=1", "origin", ref, NULL)) return false;
 		break;
 	case SOURCE_TAR:;
-		if (!os_mkdir_parents(source_dir)) return -1;
-		if (!simple_exec(plan->config->source_dir, "curl", "-L",  "-o", get_basename(source->tar), source->tar, NULL)) return -1;
+		if (!os_mkdir_parents(source_dir)) return false;
+		if (!simple_exec(plan->config->source_dir, "curl", "-L",  "-o", get_basename(source->tar), source->tar, NULL)) return false;
 		break;
 	}
-	return 0;
+
+	char fetched_path[PATH_MAX];
+	snprintf(fetched_path, sizeof(fetched_path), "%s/.tinx-fetched", source_dir);
+	return os_touch(fetched_path);
 }
 
-static int plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t index, size_t total) {
+static bool plan_checkout_source(plan_t *plan, source_t *source) {
+	char source_buf[PATH_MAX];
+	const char *source_dir = config_get_source_dir(plan->config, source, source_buf, sizeof(source_buf));
+	switch (source->type) {
+	case SOURCE_GIT:
+		if (!simple_exec(source_dir, "git", "checkout", "--detach", source->tag ? source->tag : source->commit, NULL)) return false;
+		break;
+	case SOURCE_TAR:
+		fprintf(stderr, "TODO : tar checkout\n");
+		break;
+	}
+
+	char checked_path[PATH_MAX];
+	snprintf(checked_path, sizeof(checked_path), "%s/.tinx-checked", source_dir);
+	return os_touch(checked_path);
+}
+
+static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t index, size_t total) {
 	fprintf(stderr, "[%zu/%zu] %s %s\n", index + 1, total, action_to_string(plan_action->action), plan_action->subject);
 
 	switch (plan_action->action) {
 	case ACTION_FETCH:
 		return plan_fetch_source(plan, plan_action->data);
+	case ACTION_CHECKOUT:
+		return plan_checkout_source(plan, plan_action->data);
 	default:
 		fprintf(stderr, "TODO : %s\n", action_to_string(plan_action->action));
-		return 0;
+		return true;
 	}
 }
 
 int plan_execute(plan_t *plan) {
 	utils_vector_typed_indexed_foreach (plan_action_t, plan_action, i, &plan->actions) {
-		if (plan_action_execute(plan, plan_action, i, plan->actions.count) < 0) return -1;
+		if (!plan_action_execute(plan, plan_action, i, plan->actions.count)) return -1;
 	}
 	return 0;
 }

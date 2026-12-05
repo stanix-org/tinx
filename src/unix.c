@@ -1,8 +1,28 @@
 #include <tinx.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <string.h>
 #include <errno.h>
+#include <dirent.h>
+
+bool os_touch(const char *path) {
+	FILE *file = fopen(path, "w");
+	if (!file) {
+		error("%s : %s", path, strerror(errno));
+		return false;
+	}
+	return true;
+}
+
+bool os_dir_exist(const char *path) {
+	DIR *dir = opendir(path);
+	if (dir) {
+		closedir(dir);
+		return true;
+	}
+	return false;
+}
 
 bool os_change_cwd(const char *path) {
 	if (chdir(path) < 0) {
@@ -62,5 +82,33 @@ bool os_exec(utils_vector_t *args, utils_vector_t *env, const char *cwd) {
 		fprintf(stderr, "%s ", *arg);
 	}
 	fprintf(stderr, "\n");
+
+	fflush(NULL);
+	pid_t child = fork();
+	if (!child) {
+		if (cwd && !os_change_cwd(cwd)) {
+			exit(1);
+		}
+		// TODO : setup env
+		string_vector_push_back(args, NULL);
+		const char *command = *(char**)utils_vector_at(args, 0);
+		execvp(command, args->data);
+		error("%s : %s", command, strerror(errno));
+		exit(1);
+	}
+	if (child < 0) {
+		error("fork : %s", strerror(errno));
+		return false;
+	}
+
+	int status;
+	if (waitpid(child, &status, 0) < 0) {
+		error("waitpid : %s", strerror(errno));
+		return false;
+	}
+
+	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+		return false;
+	}
 	return true;
 }

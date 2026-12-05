@@ -240,6 +240,8 @@ void string_vector_destroy(utils_vector_t *vector);
 void string_vector_copy(utils_vector_t *dest, utils_vector_t *src);
 
 // os specific stuff
+bool os_touch(const char *path);
+bool os_dir_exist(const char *path);
 bool os_change_cwd(const char *path);
 const char *os_get_cwd(char *buf, size_t buf_size);
 long os_get_nproc(void);
