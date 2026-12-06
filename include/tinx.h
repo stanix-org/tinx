@@ -235,9 +235,9 @@ const char *get_basename(const char *path);
 const char *get_dirname(char *buf, size_t buf_size, const char *path);
 const char *get_realpath(char *buf, size_t buf_size, const char *path);
 void string_vector_init(utils_vector_t *vector);
-void string_vector_push_back(utils_vector_t *vector, char *str);
+bool string_vector_push_back(utils_vector_t *vector, char *str);
 void string_vector_destroy(utils_vector_t *vector);
-void string_vector_copy(utils_vector_t *dest, utils_vector_t *src);
+bool string_vector_copy(utils_vector_t *dest, utils_vector_t *src);
 
 // os specific stuff
 bool os_touch(const char *path);

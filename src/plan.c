@@ -127,7 +127,7 @@ static int plan_add_prepare_source(plan_t *plan, source_t *source) {
 	if (plan_add_patch_source(plan, source) < 0) return -1;
 	if (plan_install_source_build_dependencies(plan, source) < 0) return -1;
 	if (source->prepare.count == 0) return 0;
-	return plan_add_action(plan, ACTION_PATCH, source->name, source);
+	return plan_add_action(plan, ACTION_PREPARE, source->name, source);
 }
 
 int plan_add_source(plan_t *plan, source_t *source, int action) {
@@ -240,6 +240,39 @@ static bool simple_exec(const char *cwd, const char *arg, ...) {
 	return ret;
 }
 
+static bool plan_exec_command(plan_t *plan, const char *default_cwd, command_t *command) {
+	(void)plan;
+	utils_vector_t args;
+	string_vector_init(&args);
+	utils_vector_typed_foreach (const char *, arg, &command->args) {
+		char *value = plan_expand_string(plan, NULL, *arg);
+		if (!value) {
+error:
+			string_vector_destroy(&args);
+			return false;
+		}
+		if (!string_vector_push_back(&args, value)) goto error;
+	}
+	
+	char *cwd = NULL;
+	if (command->cwd) {
+		cwd = plan_expand_string(plan, NULL, command->cwd);
+		if (!cwd) goto error;
+	}
+
+	bool ret = os_exec(&args, &command->env, cwd ? cwd : default_cwd);
+	string_vector_destroy(&args);
+	free(cwd);
+	return ret;
+}
+
+static bool plan_exec_commands(plan_t *plan, const char *default_cwd, utils_vector_t *commands) {
+	utils_vector_typed_foreach (command_t, command, commands) {
+		if (!plan_exec_command(plan, default_cwd, command)) return false;
+	}
+	return true;
+}
+
 static bool plan_fetch_source(plan_t *plan, source_t *source) {
 	char source_buf[PATH_MAX];
 	const char *source_dir = config_get_source_dir(plan->config, source, source_buf, sizeof(source_buf));
@@ -286,6 +319,17 @@ static bool plan_checkout_source(plan_t *plan, source_t *source) {
 	return os_touch(checked_path);
 }
 
+static bool plan_prepare_source(plan_t *plan, source_t *source) {
+	char source_buf[PATH_MAX];
+	const char *source_dir = config_get_source_dir(plan->config, source, source_buf, sizeof(source_buf));
+
+	if (!plan_exec_commands(plan, source_dir, &source->prepare)) return false;
+
+	char prepared_path[PATH_MAX];
+	snprintf(prepared_path, sizeof(prepared_path), "%s/.tinx-prepared", source_dir);
+	return os_touch(prepared_path);
+}
+
 static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t index, size_t total) {
 	fprintf(stderr, "[%zu/%zu] %s %s\n", index + 1, total, action_to_string(plan_action->action), plan_action->subject);
 
@@ -294,6 +338,8 @@ static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t
 		return plan_fetch_source(plan, plan_action->data);
 	case ACTION_CHECKOUT:
 		return plan_checkout_source(plan, plan_action->data);
+	case ACTION_PREPARE:
+		return plan_prepare_source(plan, plan_action->data);
 	default:
 		fprintf(stderr, "TODO : %s\n", action_to_string(plan_action->action));
 		return true;

@@ -166,8 +166,8 @@ void string_vector_init(utils_vector_t *vector) {
 	utils_vector_init(vector, sizeof(char*));
 }
 
-void string_vector_push_back(utils_vector_t *vector, char *str) {
-	utils_vector_push_back(vector, (char*[]){str});
+bool string_vector_push_back(utils_vector_t *vector, char *str) {
+	return utils_vector_push_back(vector, (char*[]){str}) != NULL;
 }
 
 void string_vector_destroy(utils_vector_t *vector) {
@@ -177,9 +177,13 @@ void string_vector_destroy(utils_vector_t *vector) {
 	utils_vector_destroy(vector);
 }
 
-void string_vector_copy(utils_vector_t *dest, utils_vector_t *src) {
+bool string_vector_copy(utils_vector_t *dest, utils_vector_t *src) {
 	string_vector_init(dest);
 	utils_vector_typed_foreach (char *, str, src) {
-		string_vector_push_back(dest, xstrdup(*str));
+		if (!string_vector_push_back(dest, xstrdup(*str))) {
+			string_vector_destroy(dest);
+			return false;
+		}
 	}
+	return true;
 }
