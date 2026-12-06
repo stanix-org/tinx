@@ -115,6 +115,7 @@ typedef struct config {
 	char *site_dir;
 	char *source_dir;
 	char *tool_dir;
+	char *package_dir;
 	char *sysroot;
 	char *repository;
 	const char *repository_url;
@@ -218,6 +219,7 @@ void config_free(config_t *config);
 const char *config_get_source_dir(config_t *config, source_t *source, char *buf, size_t buf_size);
 const char *config_get_package_build_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
 const char *config_get_package_tool_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
+const char *config_get_package_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
 
 plan_t *plan_create(config_t *config);
 int plan_add_action(plan_t *plan, int action, const char *subject, void *data);
@@ -235,7 +237,7 @@ char *xstrndup(const char *str, size_t n);
 void *xmalloc(size_t size);
 void *xzalloc(size_t size);
 FILE *xfopen(const char *path, const char *mode);
-int file_exist(const char *path);
+bool file_exist(const char *path);
 const char *get_basename(const char *path);
 const char *get_dirname(char *buf, size_t buf_size, const char *path);
 const char *get_realpath(char *buf, size_t buf_size, const char *path);
@@ -251,5 +253,11 @@ bool os_change_cwd(const char *path);
 const char *os_get_cwd(char *buf, size_t buf_size);
 long os_get_nproc(void);
 bool os_mkdir_parents(const char *path);
+bool os_mkdir(const char *path);
+bool os_symlink(const char *path, const char *target);
+bool os_readlink(const char *path, char *buf, size_t buf_size);
+const char *os_mkdir_tmp(char *buf, size_t buf_size);
+bool os_copy(const char *source, const char *dest);
+bool os_remove(const char *path);
 bool os_exec(utils_vector_t *args, utils_vector_t *env, const char *cwd);
 #endif

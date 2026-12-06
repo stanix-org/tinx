@@ -18,6 +18,7 @@ static parser_table_t config_desc_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("tool_directory",   offsetof(config_t, tool_dir)),
 	PARSER_FIELD_STRING("tool_dir",         offsetof(config_t, tool_dir)),
 	PARSER_FIELD_STRING("sysroot",          offsetof(config_t, sysroot)),
+	PARSER_FIELD_STRING("package_dir",      offsetof(config_t, package_dir)),
 	PARSER_FIELD_LONG("parallelism",        offsetof(config_t, parallelism)),
 	PARSER_FIELD_ARRAY("options",           offsetof(config_t, options), PARSER_TABLE(&option_table)),
 );
@@ -72,6 +73,12 @@ config_t *config_parse(const char *path) {
 		snprintf(sysroot, sizeof(sysroot), "%s/sysroot", get_dirname(buf, sizeof(buf), abs_path));
 		config->sysroot = xstrdup(sysroot);
 	}
+	if (!config->package_dir) {
+		char buf[PATH_MAX];
+		char package_dir[PATH_MAX];
+		snprintf(package_dir, sizeof(package_dir), "%s/packages", get_dirname(buf, sizeof(buf), abs_path));
+		config->package_dir = xstrdup(package_dir);
+	}
 
 	return config;
 }
@@ -108,6 +115,7 @@ void config_write(config_t *config, const char *path) {
 	fprintf(file, "source_dir = \"%s\"\n", config->source_dir);
 	fprintf(file, "tool_dir = \"%s\"\n", config->tool_dir);
 	fprintf(file, "sysroot = \"%s\"\n", config->sysroot);
+	fprintf(file, "package_dir = \"%s\"\n", config->package_dir);
 	if (config->repository) {
 		fprintf(file, "repository = \"%s\"\n", config->repository);
 	}
@@ -216,5 +224,11 @@ const char *config_get_package_build_dir(config_t *config, package_t *package, c
 
 const char *config_get_package_tool_dir(config_t *config, package_t *package, char *buf, size_t buf_size) {
 	snprintf(buf, buf_size, "%s/%s", config->tool_dir, package->name);
+	return buf;
+}
+
+const char *config_get_package_dir(config_t *config, package_t *package, char *buf, size_t buf_size) {
+	assert(package->type == PACKAGE_HOST);
+	snprintf(buf, buf_size, "%s/%s", config->package_dir, package->name);
 	return buf;
 }

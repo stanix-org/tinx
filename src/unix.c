@@ -48,6 +48,14 @@ long os_get_nproc(void) {
 #endif
 }
 
+bool os_mkdir(const char *path) {
+	if (mkdir(path, 0777) < 0) {
+		error("%s : %d", path, strerror(errno));
+		return false;
+	}
+	return true;
+}
+
 bool os_mkdir_parents(const char *path) {
 	char buf[PATH_MAX];
 	snprintf(buf, sizeof(buf), "%s", path);
@@ -75,6 +83,171 @@ bool os_mkdir_parents(const char *path) {
 		free(dirs[i]);
 	}
 	return ret;
+}
+
+bool os_symlink(const char *path, const char *target) {
+	if (symlink(path, target) < 0) {
+		error("%s : %d", path, strerror(errno));
+		return false;
+	}
+	return true;
+}
+
+bool os_readlink(const char *path, char *buf, size_t buf_size) {
+	ssize_t ret = readlink(path, buf, buf_size);
+	if (ret < 0) {
+		error("%s : %d", path, strerror(errno));
+		return false;
+	} else if ((size_t)ret >= buf_size) {
+		error("%s : symlink too long", path);
+		return false;
+	}
+	buf[ret] = '\0';
+	return true;
+}
+
+const char *os_mkdir_tmp(char *buf, size_t buf_size) {
+	const char *tmp = getenv("TMPDIR");
+	if (!tmp) tmp = "/tmp";
+	snprintf(buf, buf_size, "%s/tinx-XXXXXX", tmp);
+
+	return mkdtemp(buf);
+}
+
+static bool copy_file(const char *source, const char *dest) {
+	FILE *src = fopen(source, "r");
+	if (!src) {
+		error("%s : %d", source, strerror(errno));
+		return false;
+	}
+
+	FILE *dst = fopen(dest, "r");
+	if (!dst) {
+		fclose(src);
+		error("%s : %d", dest, strerror(errno));
+		return false;
+	}
+
+	char buf[4096];
+
+	size_t size = 0;
+	while ((size = fread(buf, sizeof(buf), 1, src) > 0)) {
+		char *ptr = buf;
+		while (size > 0) {
+			size_t written = fwrite(ptr, size, 1, dst);
+			if (written == 0) {
+				if (ferror(dst)) {
+					error("%s : %d", dest, strerror(errno));
+					goto error;
+				} else {
+					error("%s : write failed", dest);
+					goto error;
+				}
+			}
+			size -= written;
+			ptr += written;
+		}
+	}
+
+	if (ferror(src)) {
+		error("%s : %d", source, strerror(errno));
+		goto error;
+	}
+
+	fclose(src);
+	fclose(dst);
+	return true;
+
+error:
+	fclose(src);
+	fclose(dst);
+	return false;
+}
+
+
+static bool copy_dir(const char *source, const char *dest) {
+	if (!os_mkdir(dest)) return false;
+
+	DIR *dir = opendir(source);
+	if (!dir) {
+		error("%s : %d", source, strerror(errno));
+		return false;
+	}
+
+	struct dirent *entry;
+	while ((entry = readdir(dir))) {
+		if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+
+		char sub_source[PATH_MAX];
+		snprintf(sub_source, sizeof(sub_source), "%s/%s", source, entry->d_name);
+
+		char sub_dest[PATH_MAX];
+		snprintf(sub_dest, sizeof(sub_dest), "%s/%s", dest, entry->d_name);
+		if (!os_copy(sub_source, sub_dest)) {
+			closedir(dir);
+			return false;
+		}
+	}
+
+	closedir(dir);
+	return true;
+}
+
+
+static bool copy_symlink(const char *source, const char *dest) {
+	char target[PATH_MAX];
+	if (!os_readlink(source, target, sizeof(target))) return false;
+	return os_symlink(dest, target);
+}
+
+bool os_copy(const char *source, const char *dest) {
+	struct stat st;
+	if (stat(source, &st) < 0) {
+		error("%s : %d", source, strerror(errno));
+		return false;
+	}
+
+	switch (st.st_mode & S_IFMT) {
+	case S_IFREG:
+		return copy_file(source, dest);
+	case S_IFDIR:
+		return copy_dir(source, dest);
+	case S_IFLNK:
+		return copy_symlink(source, dest);
+	default:
+		error("%s : do not know how to copy", source);
+		return false;
+	}
+
+	return true;
+}
+
+bool os_remove(const char *path) {
+	if (remove(path) >= 0) return true;
+	if (errno == ENOTEMPTY) {
+		DIR *dir = opendir(path);
+		if (!dir) {
+			error("%s : %d", path, strerror(errno));
+			return false;
+		}
+
+		struct dirent *entry;
+		while ((entry = readdir(dir))) {
+			if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+
+			char sub_path[PATH_MAX];
+			snprintf(sub_path, sizeof(sub_path), "%s/%s", path, entry->d_name);
+			if (!os_remove(sub_path)) {
+				closedir(dir);
+				return false;
+			}
+		}
+		closedir(dir);
+		if (remove(path) >= 0) return true;
+	}
+
+	error("%s : %d", path, strerror(errno));
+	return false;
 }
 
 bool os_exec(utils_vector_t *args, utils_vector_t *env, const char *cwd) {

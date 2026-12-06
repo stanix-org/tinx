@@ -30,15 +30,31 @@ static int plan_install_source_build_dependencies(plan_t *plan, source_t *source
 	return 0;
 }
 
+static bool plan_check_stamp(const char *dir, const char *stamp) {
+	char buf[PATH_MAX];
+	snprintf(buf, sizeof(buf), "%s/%s", dir, stamp);
+	return file_exist(buf);
+}
+
 static int plan_add_fetch_source(plan_t *plan, source_t *source) {
 	// local sources won't need fetch
 	if (source->type == SOURCE_DIR) return 0;
+
+	char buf[PATH_MAX];
+	const char *source_dir = config_get_source_dir(plan->config, source, buf, sizeof(buf));
+	if (plan_check_stamp(source_dir, ".tinx-fetched")) return 0;
+
 	return plan_add_action(plan, ACTION_FETCH, source->name, source);
 }
 
 static int plan_add_checkout_source(plan_t *plan, source_t *source) {
 	// local sources won't need checkout
 	if (source->type == SOURCE_DIR) return 0;
+
+	char buf[PATH_MAX];
+	const char *source_dir = config_get_source_dir(plan->config, source, buf, sizeof(buf));
+	if (plan_check_stamp(source_dir, ".tinx-checked")) return 0;
+
 	if (plan_add_fetch_source(plan, source) < 0) return -1;
 	return plan_add_action(plan, ACTION_CHECKOUT, source->name, source);
 }
