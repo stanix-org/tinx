@@ -114,6 +114,8 @@ typedef struct config {
 	site_t *site;
 	char *site_dir;
 	char *source_dir;
+	char *tool_dir;
+	char *sysroot;
 	char *repository;
 	const char *repository_url;
 	long parallelism;
@@ -207,12 +209,15 @@ void config_load(config_t *config);
 config_t *config_create(const char *site_dir);
 option_t *config_get_option(config_t *config, const char *name);
 void config_set_site_dir(config_t *config, const char *site_dir);
+void config_set_tool_dir(config_t *config, const char *tool_dir);
+void config_set_sysroot(config_t *config, const char *sysroot);
 void config_set_repository(config_t *config, const char *repository);
 void config_set_option(config_t *config, const char *name, const char *value);
 void config_write(config_t *config, const char *path);
 void config_free(config_t *config);
 const char *config_get_source_dir(config_t *config, source_t *source, char *buf, size_t buf_size);
 const char *config_get_package_build_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
+const char *config_get_package_tool_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
 
 plan_t *plan_create(config_t *config);
 int plan_add_action(plan_t *plan, int action, const char *subject, void *data);

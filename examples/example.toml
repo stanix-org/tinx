@@ -4,7 +4,7 @@
 name = "sdl3"
 version = "3.4.10"
 git = "https://github.com/libsdl-org/SDL"
-tag = "release-3.4.10"
+tag = "release-${version}"
 patches = ["sources/sdl3/1-add-stanix-support.patch"]
 
 [[packages]]

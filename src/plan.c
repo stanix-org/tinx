@@ -166,6 +166,7 @@ static const char *plan_get_value(plan_t *plan, const char *name, plan_get_var_t
 	if (option_def) return option_def->default_value;
 
 	if (!strcmp(name, "top")) return plan->config->site_dir;
+	if (!strcmp(name, "sysroot")) return plan->config->sysroot;
 
 	return NULL;
 }
@@ -232,27 +233,37 @@ static bool simple_exec(const char *cwd, const char *arg, ...) {
 }
 
 static bool plan_exec_command(plan_t *plan, const char *default_cwd, command_t *command, plan_get_var_t get_var, void *data) {
-	(void)plan;
 	utils_vector_t args;
 	string_vector_init(&args);
 	utils_vector_typed_foreach (const char *, arg, &command->args) {
 		char *value = plan_expand_string(plan, *arg, get_var, data);
-		if (!value) {
-error:
-			string_vector_destroy(&args);
-			return false;
-		}
-		if (!string_vector_push_back(&args, value)) goto error;
+		if (!value) goto free_args;
+		if (!string_vector_push_back(&args, value)) goto free_args;
+	}
+
+	utils_vector_t env;
+	string_vector_init(&env);
+	utils_vector_typed_foreach (const char *, var, &command->args) {
+		char *value = plan_expand_string(plan, *var, get_var, data);
+		if (!value) goto free_env;
+		if (!string_vector_push_back(&env, value)) goto free_env;
 	}
 	
 	char *cwd = NULL;
 	if (command->cwd) {
 		cwd = plan_expand_string(plan, command->cwd, get_var, data);
-		if (!cwd) goto error;
+		if (!cwd) {
+free_env:
+			string_vector_destroy(&env);
+free_args:
+			string_vector_destroy(&args);
+			return false;
+		}
 	}
 
-	bool ret = os_exec(&args, &command->env, cwd ? cwd : default_cwd);
+	bool ret = os_exec(&args, &env, cwd ? cwd : default_cwd);
 	string_vector_destroy(&args);
+	string_vector_destroy(&env);
 	free(cwd);
 	return ret;
 }
@@ -355,11 +366,17 @@ static const char *plan_get_package_var(plan_t *plan, const char *name, void *da
 	if (!strcmp(name, "build_dir")) return config_get_package_build_dir(plan->config, package, buf, buf_size);
 	if (!strcmp(name, "version")) return package->source->version;
 	if (!strcmp(name, "revision")) return package->source->revision;
+	
+	switch (package->type) {
+	case PACKAGE_HOST:
+		if (!strcmp(name, "destdir")) return plan->config->sysroot;
+		break;
+	case PACKAGE_TOOL:
+		if (!strcmp(name, "prefix")) return config_get_package_tool_dir(plan->config, package, buf, buf_size);
+		if (!strcmp(name, "destdir")) return "";
+		break;
+	}
 	return NULL;
-}
-
-static char *plan_expand_package_string(plan_t *plan, const char *string, package_t *package) {
-	return plan_expand_string(plan, string, plan_get_package_var, package);
 }
 
 static bool plan_configure_package(plan_t *plan, package_t *package) {
@@ -385,6 +402,32 @@ static bool plan_build_package(plan_t *plan, package_t *package) {
 	return os_touch(built_path);
 }
 
+static bool plan_install_package_tool(plan_t *plan, package_t *package) {
+	char build_buf[PATH_MAX];
+	const char *build_dir = config_get_package_build_dir(plan->config, package, build_buf, sizeof(build_buf));
+
+	char tool_buf[PATH_MAX];
+	const char *tool_dir = config_get_package_tool_dir(plan->config, package, tool_buf, sizeof(tool_buf));
+
+	if (!plan_exec_commands(plan, build_dir, &package->install, plan_get_package_var, package)) return false;
+
+	char installed_path[PATH_MAX];
+	snprintf(installed_path, sizeof(installed_path), "%s/.tinx-installed", tool_dir);
+	return os_touch(installed_path);
+}
+
+static bool plan_install_package(plan_t *plan, package_t *package) {
+	switch (package->type) {
+	case PACKAGE_HOST:
+		fprintf(stderr, "TODO : host package install\n");
+		return true;
+	case PACKAGE_TOOL:
+		return plan_install_package_tool(plan, package);
+	default:
+		return true;
+	}
+}
+
 static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t index, size_t total) {
 	fprintf(stderr, "[%zu/%zu] %s %s\n", index + 1, total, action_to_string(plan_action->action), plan_action->subject);
 
@@ -399,6 +442,8 @@ static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t
 		return plan_configure_package(plan, plan_action->data);
 	case ACTION_BUILD:
 		return plan_build_package(plan, plan_action->data);
+	case ACTION_INSTALL:
+		return plan_install_package(plan, plan_action->data);
 	default:
 		fprintf(stderr, "TODO : %s\n", action_to_string(plan_action->action));
 		return true;
