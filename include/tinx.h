@@ -36,6 +36,7 @@ struct source {
 	char *tar;
 	char *ftp;
 	char *hash;
+	char *subdir;
 };
 
 #define SOURCE_DIR 1

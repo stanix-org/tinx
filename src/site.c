@@ -70,6 +70,7 @@ static parser_table_t source_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("tar",           offsetof(source_t, tar)),
 	PARSER_FIELD_STRING("ftp",           offsetof(source_t, ftp)),
 	PARSER_FIELD_STRING("hash",          offsetof(source_t, hash)),
+	PARSER_FIELD_STRING("subdir",        offsetof(source_t, subdir)),
 	PARSER_FIELD_ARRAY("prepare",        offsetof(source_t, prepare), PARSER_TABLE(&command_table)),
 	PARSER_FIELD_STRING_ARRAY("patches", offsetof(source_t, patches)),
 	PARSER_FIELD_STRING_ARRAY("build_dependencies", offsetof(source_t, build_dependencies_names)),

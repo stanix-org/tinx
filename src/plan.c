@@ -355,9 +355,17 @@ static bool plan_checkout_source(plan_t *plan, source_t *source) {
 	case SOURCE_GIT:
 		if (!simple_exec(source_dir, "git", "checkout", "--detach", source->tag ? source->tag : source->commit, NULL)) return false;
 		break;
-	case SOURCE_TAR:
-		fprintf(stderr, "TODO : tar checkout\n");
-		break;
+	case SOURCE_TAR:;
+		char *tar = plan_expand_source_string(plan, source->tar, source);
+		if (!tar) return false;
+
+		// HACK : won't work for every archive
+		if (!simple_exec(plan->config->source_dir, "tar", "xf", get_basename(tar), source->subdir)) {
+			free(tar);
+			return false;
+		}
+		free(tar);
+		return true;
 	}
 
 	char checked_path[PATH_MAX];
@@ -382,6 +390,10 @@ static const char *plan_get_package_var(plan_t *plan, const char *name, void *da
 	if (!strcmp(name, "build_dir")) return config_get_package_build_dir(plan->config, package, buf, buf_size);
 	if (!strcmp(name, "version")) return package->source->version;
 	if (!strcmp(name, "revision")) return package->source->revision;
+	if (!strcmp(name, "parallelism")) {
+		snprintf(buf, buf_size, "%ld", plan->config->parallelism ? plan->config->parallelism : os_get_nproc());
+		return buf;
+	}
 	
 	switch (package->type) {
 	case PACKAGE_HOST:
