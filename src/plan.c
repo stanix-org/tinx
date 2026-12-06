@@ -248,6 +248,104 @@ static bool simple_exec(const char *cwd, const char *arg, ...) {
 	return ret;
 }
 
+static bool plan_add_tool_to_list(plan_t *plan, package_t *tool, utils_vector_t *list) {
+	(void)plan;
+	if (tool->type != PACKAGE_TOOL) return true;
+
+	// is it already added ??
+	utils_vector_typed_foreach (package_t *, current, list) {
+		if (*current == tool) return true;
+	}
+
+	if (!utils_vector_push_back(list, &tool)) return false;
+	utils_vector_typed_foreach (package_t *, dependency, &tool->dependencies) {
+		if (!plan_add_tool_to_list(plan, *dependency, list)) return false;
+	}
+	return true;
+}
+
+static bool plan_add_tools_to_list(plan_t *plan, utils_vector_t *tools, utils_vector_t *list) {
+	utils_vector_typed_foreach (package_t *, tool, tools) {
+		if (!plan_add_tool_to_list(plan, *tool, list)) return false;
+	}
+	return true;
+}
+
+static bool plan_get_source_tools_list(plan_t *plan, source_t *source, utils_vector_t *list) {
+	utils_vector_init(list, sizeof(package_t *));
+
+	if (!plan_add_tools_to_list(plan, &source->build_dependencies, list)) {
+		utils_vector_destroy(list);
+		return false;
+	}
+
+	return true;
+}
+
+static bool plan_get_package_tools_list(plan_t *plan, package_t *package, utils_vector_t *list) {
+	utils_vector_init(list, sizeof(package_t *));
+
+	if (!plan_add_tools_to_list(plan, &package->build_dependencies, list)) goto error;
+	if (!plan_add_tools_to_list(plan, &package->dependencies, list)) goto error;
+
+	return true;
+
+error:
+	utils_vector_destroy(list);
+	return false;
+}
+
+static bool plan_add_tool_subdir_to_path(plan_t *plan, package_t *tool, const char *subdir, utils_string_t *path) {
+	assert (tool->type == PACKAGE_TOOL);
+	char tool_buf[PATH_MAX];
+	const char *tool_dir = config_get_package_tool_dir(plan->config, tool, tool_buf, sizeof(tool_buf));
+
+	char dir[PATH_MAX];
+	snprintf(dir, sizeof(dir), "%s/%s", tool_dir, subdir);
+	if (os_dir_exist(dir)) {
+		return utils_string_append_cstr(path, dir) &&
+			utils_string_append_char(path, ':');
+	}
+	return true;
+}
+
+static bool plan_add_tools_subdir_to_path(plan_t *plan, utils_vector_t *tools, const char *subdir, utils_string_t *path) {
+	utils_vector_typed_foreach (package_t *, tool, tools) {
+		if (!plan_add_tool_subdir_to_path(plan, *tool, subdir, path)) return false;
+	}
+	return true;
+}
+
+static bool plan_setup_path(plan_t *plan, utils_vector_t *tools, const char *name, const char *subdir, utils_vector_t *paths) {
+	utils_string_t path;
+	if (!utils_string_init_from_cstr(&path, name)) return false;
+	if (!utils_string_append_char(&path, '=')) goto error;
+	if (!plan_add_tools_subdir_to_path(plan, tools, subdir, &path)) goto error;
+	
+	const char *value = getenv(name);
+	if (value && !utils_string_append_cstr(&path, value)) goto error;
+
+	if (!string_vector_push_back(paths, (char*)utils_string_to_cstr(&path))) goto error;
+	return true;
+error:
+	utils_string_destroy(&path);
+	return false;
+}
+
+static bool plan_setup_paths(plan_t *plan, utils_vector_t *tools, utils_vector_t *paths) {
+	string_vector_init(paths);
+	if (!plan_setup_path(plan, tools, "PATH", "bin", paths)) goto error;
+	if (!plan_setup_path(plan, tools, "LD_LIBRARY_PATH", "lib", paths)) goto error;
+	if (!plan_setup_path(plan, tools, "ACLOCAL_PATH", "share/aclocal", paths)) goto error;
+
+	// TODO : support others python versions
+	if (!plan_setup_path(plan, tools, "PYTHONPATH", "lib/python3.14/site-packages", paths)) goto error;
+	return true;
+error:
+	string_vector_destroy(paths);
+	return false;
+}
+
 static bool plan_exec_command(plan_t *plan, const char *default_cwd, command_t *command, plan_get_var_t get_var, void *data) {
 	utils_vector_t args;
 	string_vector_init(&args);
