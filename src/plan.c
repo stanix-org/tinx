@@ -13,80 +13,6 @@ plan_t *plan_create(config_t *config) {
 	return plan;
 }
 
-static void add_variable(utils_vector_t *vector, const char *name, const char *value) {
-	if (!value) return;
-	plan_var_t plan_var = {
-		.name = (char*)name,
-		.value = (char*)value,
-	};
-	utils_vector_push_back(vector, &plan_var);
-}
-
-static const char *plan_get_value(plan_t *plan, utils_vector_t *variables, const char *name) {
-	if (variables) {
-		utils_vector_typed_foreach (plan_var_t, variable, variables) {
-			if (!strcmp(variable->name, name)) {
-				return variable->value;
-			}
-		}
-	}
-
-	option_t *option = config_get_option(plan->config, name);
-	if (option) return option->name;
-
-	option_def_t *option_def = site_get_option_def(plan->config->site, name);
-	if (option_def) return option_def->default_value;
-
-	if (!strcmp(name, "top")) return plan->config->site_dir;
-
-	return NULL;
-}
-
-static char *plan_expand_string(plan_t *plan, utils_vector_t *variables, const char *value) {
-	utils_string_t str;
-	utils_string_init(&str);
-	const char *src = value;
-	while (*src) {
-		if (*src == '$') {
-			src++;
-			switch (*src) {
-			case '{':
-				src++;
-				const char *start = src;
-				while (*src && *src != '}') {
-					src++;
-				}
-				if (*src != '}') {
-					error("invalid string '%s' : unterminated variable expansion", value);
-					goto error;
-				}
-				char *var_name = xstrndup(start, src - start);
-				const char *var_value = plan_get_value(plan, variables, var_name);
-				if (!var_value) {
-					error("invalid string '%s' : unknown variable '%s'", value, var_name);
-					free(var_name);
-					goto error;
-				}
-				free(var_name);
-				utils_string_append_cstr(&str, var_value);
-				break;
-			case '$':
-				utils_string_append_char(&str, '$');
-				break;
-			default:
-				error("invalid string '%s' : must have a '$' or '{' after a '$'", value);
-error:
-				utils_string_destroy(&str);
-				return NULL;
-			}
-		} else {
-			utils_string_append_char(&str, *src);
-		}
-		src++;
-	}
-	return (char*)utils_string_to_cstr(&str);
-}
-
 int plan_add_action(plan_t *plan, int action, const char *subject, void *data) {
 	plan_action_t plan_action = {
 		.action         = action,
@@ -224,6 +150,71 @@ void plan_print(plan_t *plan) {
 	}
 }
 
+typedef const char *(*plan_get_var_t)(plan_t *plan, const char *name, void *data, char *buf, size_t buf_size);
+
+static const char *plan_get_value(plan_t *plan, const char *name, plan_get_var_t get_var, void *data) {
+	if (get_var) {
+		char buf[PATH_MAX];
+		const char *val = get_var(plan, name, data, buf, sizeof(buf));
+		if (val) return val;
+	}
+
+	option_t *option = config_get_option(plan->config, name);
+	if (option) return option->name;
+
+	option_def_t *option_def = site_get_option_def(plan->config->site, name);
+	if (option_def) return option_def->default_value;
+
+	if (!strcmp(name, "top")) return plan->config->site_dir;
+
+	return NULL;
+}
+
+static char *plan_expand_string(plan_t *plan, const char *value, plan_get_var_t get_var, void *data) {
+	utils_string_t str;
+	utils_string_init(&str);
+	const char *src = value;
+	while (*src) {
+		if (*src == '$') {
+			src++;
+			switch (*src) {
+			case '{':
+				src++;
+				const char *start = src;
+				while (*src && *src != '}') {
+					src++;
+				}
+				if (*src != '}') {
+					error("invalid string '%s' : unterminated variable expansion", value);
+					goto error;
+				}
+				char *var_name = xstrndup(start, src - start);
+				const char *var_value = plan_get_value(plan, var_name, get_var, data);
+				if (!var_value) {
+					error("invalid string '%s' : unknown variable '%s'", value, var_name);
+					free(var_name);
+					goto error;
+				}
+				free(var_name);
+				utils_string_append_cstr(&str, var_value);
+				break;
+			case '$':
+				utils_string_append_char(&str, '$');
+				break;
+			default:
+				error("invalid string '%s' : must have a '$' or '{' after a '$'", value);
+error:
+				utils_string_destroy(&str);
+				return NULL;
+			}
+		} else {
+			utils_string_append_char(&str, *src);
+		}
+		src++;
+	}
+	return (char*)utils_string_to_cstr(&str);
+}
+
 static bool simple_exec(const char *cwd, const char *arg, ...) {
 	utils_vector_t command_args;
 	string_vector_init(&command_args);
@@ -240,12 +231,12 @@ static bool simple_exec(const char *cwd, const char *arg, ...) {
 	return ret;
 }
 
-static bool plan_exec_command(plan_t *plan, const char *default_cwd, command_t *command) {
+static bool plan_exec_command(plan_t *plan, const char *default_cwd, command_t *command, plan_get_var_t get_var, void *data) {
 	(void)plan;
 	utils_vector_t args;
 	string_vector_init(&args);
 	utils_vector_typed_foreach (const char *, arg, &command->args) {
-		char *value = plan_expand_string(plan, NULL, *arg);
+		char *value = plan_expand_string(plan, *arg, get_var, data);
 		if (!value) {
 error:
 			string_vector_destroy(&args);
@@ -256,7 +247,7 @@ error:
 	
 	char *cwd = NULL;
 	if (command->cwd) {
-		cwd = plan_expand_string(plan, NULL, command->cwd);
+		cwd = plan_expand_string(plan, command->cwd, get_var, data);
 		if (!cwd) goto error;
 	}
 
@@ -266,25 +257,47 @@ error:
 	return ret;
 }
 
-static bool plan_exec_commands(plan_t *plan, const char *default_cwd, utils_vector_t *commands) {
+static bool plan_exec_commands(plan_t *plan, const char *default_cwd, utils_vector_t *commands, plan_get_var_t get_var, void *data) {
 	utils_vector_typed_foreach (command_t, command, commands) {
-		if (!plan_exec_command(plan, default_cwd, command)) return false;
+		if (!plan_exec_command(plan, default_cwd, command, get_var, data)) return false;
 	}
 	return true;
+}
+
+static const char *plan_get_source_var(plan_t *plan, const char *name, void *data, char *buf, size_t buf_size) {
+	source_t *source = data;
+	if (!strcmp(name, "source_dir")) return config_get_source_dir(plan->config, source, buf, buf_size);
+	if (!strcmp(name, "version")) return source->version;
+	if (!strcmp(name, "revision")) return source->revision;
+	return NULL;
+}
+
+static char *plan_expand_source_string(plan_t *plan, const char *string, source_t *source) {
+	return plan_expand_string(plan, string, plan_get_source_var, source);
 }
 
 static bool plan_fetch_source(plan_t *plan, source_t *source) {
 	char source_buf[PATH_MAX];
 	const char *source_dir = config_get_source_dir(plan->config, source, source_buf, sizeof(source_buf));
 	switch (source->type) {
-	case SOURCE_GIT:
-		if (!os_mkdir_parents(source_dir)) return false;
-		// we use -b to avoid the warning
-		if (!simple_exec(source_dir, "git", "init", "-b", "master", NULL)) return false;
-		if (!simple_exec(source_dir, "git", "remote", "add", "origin", source->git, NULL) && !simple_exec(source_dir, "git", "remote", "set-url", "origin", source->git, NULL)) return false;
+	case SOURCE_GIT:;
+		char *git = plan_expand_source_string(plan, source->git, source);
+		if (!git) return false;
+
+		if (!os_mkdir_parents(source_dir) ||
+				// we use -b to avoid the warnings
+				!simple_exec(source_dir, "git", "init", "-b", "master", NULL) ||
+				(!simple_exec(source_dir, "git", "remote", "add", "origin", git, NULL) && !simple_exec(source_dir, "git", "remote", "set-url", "origin", git, NULL))) {
+			free(git);
+			return false;
+		}
+		free(git);
 		char ref[256];
 		if (source->tag) {
-			snprintf(ref, sizeof(ref), "refs/tags/%s:refs/tags/%s", source->tag, source->tag);
+			char *tag = plan_expand_source_string(plan, source->tag, source);
+			if (!tag) return false;
+			snprintf(ref, sizeof(ref), "refs/tags/%s:refs/tags/%s", tag, tag);
+			free(tag);
 		} else {
 			assert(source->commit);
 			snprintf(ref, sizeof(ref), "%s", source->commit);
@@ -292,8 +305,14 @@ static bool plan_fetch_source(plan_t *plan, source_t *source) {
 		if (!simple_exec(source_dir, "git", "fetch", "--depth=1", "origin", ref, NULL)) return false;
 		break;
 	case SOURCE_TAR:;
-		if (!os_mkdir_parents(source_dir)) return false;
-		if (!simple_exec(plan->config->source_dir, "curl", "-L",  "-o", get_basename(source->tar), source->tar, NULL)) return false;
+		char *tar = plan_expand_source_string(plan, source->tar, source);
+		if (!tar) return false;
+		if (!os_mkdir_parents(source_dir) ||
+				!simple_exec(plan->config->source_dir, "curl", "-L",  "-o", get_basename(tar), tar, NULL)) {
+			free(tar);
+			return false;
+		}
+		free(tar);
 		break;
 	}
 
@@ -323,7 +342,7 @@ static bool plan_prepare_source(plan_t *plan, source_t *source) {
 	char source_buf[PATH_MAX];
 	const char *source_dir = config_get_source_dir(plan->config, source, source_buf, sizeof(source_buf));
 
-	if (!plan_exec_commands(plan, source_dir, &source->prepare)) return false;
+	if (!plan_exec_commands(plan, source_dir, &source->prepare, plan_get_source_var, source)) return false;
 
 	char prepared_path[PATH_MAX];
 	snprintf(prepared_path, sizeof(prepared_path), "%s/.tinx-prepared", source_dir);
