@@ -349,6 +349,42 @@ static bool plan_prepare_source(plan_t *plan, source_t *source) {
 	return os_touch(prepared_path);
 }
 
+static const char *plan_get_package_var(plan_t *plan, const char *name, void *data, char *buf, size_t buf_size) {
+	package_t *package = data;
+	if (!strcmp(name, "source_dir")) return config_get_source_dir(plan->config, package->source, buf, buf_size);
+	if (!strcmp(name, "build_dir")) return config_get_package_build_dir(plan->config, package, buf, buf_size);
+	if (!strcmp(name, "version")) return package->source->version;
+	if (!strcmp(name, "revision")) return package->source->revision;
+	return NULL;
+}
+
+static char *plan_expand_package_string(plan_t *plan, const char *string, package_t *package) {
+	return plan_expand_string(plan, string, plan_get_package_var, package);
+}
+
+static bool plan_configure_package(plan_t *plan, package_t *package) {
+	char build_buf[PATH_MAX];
+	const char *build_dir = config_get_package_build_dir(plan->config, package, build_buf, sizeof(build_buf));
+
+	if (!os_mkdir_parents(build_dir)) return false;
+	if (!plan_exec_commands(plan, build_dir, &package->configure, plan_get_package_var, package)) return false;
+
+	char configured_path[PATH_MAX];
+	snprintf(configured_path, sizeof(configured_path), "%s/.tinx-configured", build_dir);
+	return os_touch(configured_path);
+}
+
+static bool plan_build_package(plan_t *plan, package_t *package) {
+	char build_buf[PATH_MAX];
+	const char *build_dir = config_get_package_build_dir(plan->config, package, build_buf, sizeof(build_buf));
+
+	if (!plan_exec_commands(plan, build_dir, &package->build, plan_get_package_var, package)) return false;
+
+	char built_path[PATH_MAX];
+	snprintf(built_path, sizeof(built_path), "%s/.tinx-built", build_dir);
+	return os_touch(built_path);
+}
+
 static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t index, size_t total) {
 	fprintf(stderr, "[%zu/%zu] %s %s\n", index + 1, total, action_to_string(plan_action->action), plan_action->subject);
 
@@ -359,6 +395,10 @@ static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t
 		return plan_checkout_source(plan, plan_action->data);
 	case ACTION_PREPARE:
 		return plan_prepare_source(plan, plan_action->data);
+	case ACTION_CONFIGURE:
+		return plan_configure_package(plan, plan_action->data);
+	case ACTION_BUILD:
+		return plan_build_package(plan, plan_action->data);
 	default:
 		fprintf(stderr, "TODO : %s\n", action_to_string(plan_action->action));
 		return true;
