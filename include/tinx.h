@@ -225,8 +225,8 @@ const char *config_get_package_dir(config_t *config, package_t *package, char *b
 
 plan_t *plan_create(config_t *config);
 int plan_add_action(plan_t *plan, int action, const char *subject, void *data);
-int plan_add_source(plan_t *plan, source_t *source, int action);
-int plan_add_package(plan_t *plan, package_t *package, int action);
+int plan_add_source(plan_t *plan, source_t *source, int action, int force);
+int plan_add_package(plan_t *plan, package_t *package, int action, int force);
 void plan_print(plan_t *plan);
 int plan_execute(plan_t *plan);
 void plan_free(plan_t *plan);

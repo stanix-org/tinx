@@ -25,7 +25,7 @@ int plan_add_action(plan_t *plan, int action, const char *subject, void *data) {
 
 static int plan_install_source_build_dependencies(plan_t *plan, source_t *source) {
 	utils_vector_typed_foreach (package_t *, build_dependency, &source->build_dependencies) {
-		if (plan_add_package(plan, *build_dependency, ACTION_INSTALL) < 0) return -1;
+		if (plan_add_package(plan, *build_dependency, ACTION_INSTALL, 0) < 0) return -1;
 	}
 	return 0;
 }
@@ -36,52 +36,61 @@ static bool plan_check_stamp(const char *dir, const char *stamp) {
 	return file_exist(buf);
 }
 
-static int plan_add_fetch_source(plan_t *plan, source_t *source) {
+static bool plan_check_source_stamp(plan_t *plan, source_t *source, const char *stamp) {
+	char buf[PATH_MAX];
+	const char *source_dir = config_get_source_dir(plan->config, source, buf, sizeof(buf));
+	return plan_check_stamp(source_dir, stamp);
+}
+
+static bool plan_force(int action, int force) {
+	return force && action >= force;
+}
+
+static int plan_add_fetch_source(plan_t *plan, source_t *source, int force) {
 	// local sources won't need fetch
 	if (source->type == SOURCE_DIR) return 0;
 
-	char buf[PATH_MAX];
-	const char *source_dir = config_get_source_dir(plan->config, source, buf, sizeof(buf));
-	if (plan_check_stamp(source_dir, ".tinx-fetched")) return 0;
+	if (!plan_force(ACTION_FETCH, force) && plan_check_source_stamp(plan, source, ".tinx-fetched")) return 0;
 
 	return plan_add_action(plan, ACTION_FETCH, source->name, source);
 }
 
-static int plan_add_checkout_source(plan_t *plan, source_t *source) {
+static int plan_add_checkout_source(plan_t *plan, source_t *source, int force) {
 	// local sources won't need checkout
 	if (source->type == SOURCE_DIR) return 0;
 
-	char buf[PATH_MAX];
-	const char *source_dir = config_get_source_dir(plan->config, source, buf, sizeof(buf));
-	if (plan_check_stamp(source_dir, ".tinx-checked")) return 0;
+	if (!plan_force(ACTION_CHECKOUT, force) && plan_check_source_stamp(plan, source, ".tinx-checked")) return 0;
 
-	if (plan_add_fetch_source(plan, source) < 0) return -1;
+	if (plan_add_fetch_source(plan, source, force) < 0) return -1;
 	return plan_add_action(plan, ACTION_CHECKOUT, source->name, source);
 }
 
-static int plan_add_patch_source(plan_t *plan, source_t *source) {
-	if (plan_add_checkout_source(plan, source) < 0) return -1;
+static int plan_add_patch_source(plan_t *plan, source_t *source, int force) {
+	if (!plan_force(ACTION_PATCH, force) && plan_check_source_stamp(plan, source, ".tinx-patched")) return 0;
+	if (plan_add_checkout_source(plan, source, force) < 0) return -1;
+	
 	if (source->patches.count == 0) return 0;
 	return plan_add_action(plan, ACTION_PATCH, source->name, source);
 }
 
-static int plan_add_prepare_source(plan_t *plan, source_t *source) {
+static int plan_add_prepare_source(plan_t *plan, source_t *source, int force) {
+	if (!plan_force(ACTION_PREPARE, force) && plan_check_source_stamp(plan, source, ".tinx-prepared")) return 0;
 	if (plan_install_source_build_dependencies(plan, source) < 0) return -1;
-	if (plan_add_patch_source(plan, source) < 0) return -1;
+	if (plan_add_patch_source(plan, source, force) < 0) return -1;
 	if (source->prepare.count == 0) return 0;
 	return plan_add_action(plan, ACTION_PREPARE, source->name, source);
 }
 
-int plan_add_source(plan_t *plan, source_t *source, int action) {
+int plan_add_source(plan_t *plan, source_t *source, int action, int force) {
 	switch (action) {
 	case ACTION_FETCH:
-		return plan_add_fetch_source(plan, source);
+		return plan_add_fetch_source(plan, source, force);
 	case ACTION_CHECKOUT:
-		return plan_add_checkout_source(plan, source);
+		return plan_add_checkout_source(plan, source, force);
 	case ACTION_PATCH:
-		return plan_add_patch_source(plan, source);
+		return plan_add_patch_source(plan, source, force);
 	case ACTION_PREPARE:
-		return plan_add_prepare_source(plan, source);
+		return plan_add_prepare_source(plan, source, force);
 	default:
 		return 0;
 	}
@@ -89,46 +98,46 @@ int plan_add_source(plan_t *plan, source_t *source, int action) {
 
 static int plan_install_package_build_dependencies(plan_t *plan, package_t *package) {
 	utils_vector_typed_foreach (package_t *, build_dependency, &package->build_dependencies) {
-		if (plan_add_package(plan, *build_dependency, ACTION_INSTALL) < 0) return -1;
+		if (plan_add_package(plan, *build_dependency, ACTION_INSTALL, 0) < 0) return -1;
 	}
 	return 0;
 }
 
 static int plan_install_package_dependencies(plan_t *plan, package_t *package) {
 	utils_vector_typed_foreach (package_t *, dependency, &package->dependencies) {
-		if (plan_add_package(plan, *dependency, ACTION_INSTALL) < 0) return -1;
+		if (plan_add_package(plan, *dependency, ACTION_INSTALL, 0) < 0) return -1;
 	}
 	return 0;
 }
 
-static int plan_add_configure_package(plan_t *plan, package_t *package) {
+static int plan_add_configure_package(plan_t *plan, package_t *package, int force) {
 	if (plan_install_package_build_dependencies(plan, package) < 0) return -1;
 	if (plan_install_package_dependencies(plan, package) < 0) return -1;
-	if (package->source && plan_add_prepare_source(plan, package->source) < 0) return -1;
+	if (package->source && plan_add_prepare_source(plan, package->source, force) < 0) return -1;
 	if (package->configure.count == 0) return 0;
 	return plan_add_action(plan, ACTION_CONFIGURE, package->name, package);
 }
 
-static int plan_add_build_package(plan_t *plan, package_t *package) {
-	if (plan_add_configure_package(plan, package) < 0) return -1;
+static int plan_add_build_package(plan_t *plan, package_t *package, int force) {
+	if (plan_add_configure_package(plan, package, force) < 0) return -1;
 	if (package->build.count == 0) return 0;
 	return plan_add_action(plan, ACTION_BUILD, package->name, package);
 }
 
-static int plan_add_install_package(plan_t *plan, package_t *package) {
-	if (plan_add_build_package(plan, package) < 0) return -1;
+static int plan_add_install_package(plan_t *plan, package_t *package, int force) {
+	if (plan_add_build_package(plan, package, force) < 0) return -1;
 	if (package->install.count == 0) return 0;
 	return plan_add_action(plan, ACTION_INSTALL, package->name, package);
 }
 
-int plan_add_package(plan_t *plan, package_t *package, int action) {
+int plan_add_package(plan_t *plan, package_t *package, int action, int force) {
 	switch (action) {
 	case ACTION_CONFIGURE:
-		return plan_add_configure_package(plan, package);
+		return plan_add_configure_package(plan, package, force);
 	case ACTION_BUILD:
-		return plan_add_build_package(plan, package);
+		return plan_add_build_package(plan, package, force);
 	case ACTION_INSTALL:
-		return plan_add_install_package(plan, package);
+		return plan_add_install_package(plan, package, force);
 	default:
 		return 0;
 	}
@@ -478,12 +487,13 @@ static bool plan_checkout_source(plan_t *plan, source_t *source) {
 		if (!tar) return false;
 
 		// HACK : won't work for every archive
+		warning("tar archive support is broken");
 		if (!simple_exec(plan->config->source_dir, "tar", "xf", get_basename(tar), source->subdir)) {
 			free(tar);
 			return false;
 		}
 		free(tar);
-		return true;
+		break;
 	}
 
 	char checked_path[PATH_MAX];

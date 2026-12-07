@@ -8,6 +8,12 @@ void help(void) {
 	puts("--repository  : specify a repository");
 	puts("--parallelism : number of parallel processes to run (0 for the number of cpus)");
 	puts("init SITE [SITE-OPTIONS] : initalize a build directory");
+	error("--refetch               : force a refetch");
+	error("--recheckout            : force a recheckout");
+	error("--reprepare             : force a reprepare");
+	error("--reconfigure           : force a reconfigure");
+	error("--rebuild               : force a rebuild");
+	error("--reinstaml             : force a reinstall");
 	puts("check                    : check if the build directory and site are valid");
 	puts("fetch   SOURCE...        : fetch sources");
 	puts("checkout SOURCE...       : checkout sources");
@@ -45,7 +51,7 @@ static int do_plan(plan_t *plan) {
 	return 0;
 }
 
-static int do_source(config_t *config, int action, int argc, char **argv) {
+static int do_source(config_t *config, int action, int argc, char **argv, int force) {
 	plan_t *plan = plan_create(config);
 	for (int i = 0; i < argc; i++) {
 		source_t *source = site_get_source(config->site, argv[i]);
@@ -53,14 +59,14 @@ static int do_source(config_t *config, int action, int argc, char **argv) {
 			error("unknown source '%s'", argv[i]);
 			return 1;
 		}
-		if (plan_add_source(plan, source, action) < 0) return 1;
+		if (plan_add_source(plan, source, action, force) < 0) return 1;
 	}
 	int ret = do_plan(plan);
 	plan_free(plan);
 	return ret;
 }
 
-static int do_package(config_t *config, int action, int argc, char **argv) {
+static int do_package(config_t *config, int action, int argc, char **argv, int force) {
 	plan_t *plan = plan_create(config);
 	for (int i = 0; i < argc; i++) {
 		package_t *package = site_get_package(config->site, argv[i]);
@@ -68,11 +74,17 @@ static int do_package(config_t *config, int action, int argc, char **argv) {
 			error("unknown package '%s'", argv[i]);
 			return 1;
 		}
-		if (plan_add_package(plan, package, action) < 0) return 1;
+		if (plan_add_package(plan, package, action, force) < 0) return 1;
 	}
 	int ret = do_plan(plan);
 	plan_free(plan);
 	return ret;
+}
+
+static void raise_force(int action, int *force) {
+	if (!*force || *force > action) {
+		*force = action;
+	}
 }
 
 int main(int argc, char **argv) {
@@ -80,6 +92,7 @@ int main(int argc, char **argv) {
 	int i = 1;
 	const char *repository = NULL;
 	long parallelism = -1;
+	int force = 0;
 	while (i < argc) {
 		if (!strcmp(argv[i], "-C")) {
 			i++;
@@ -112,6 +125,24 @@ int main(int argc, char **argv) {
 			i++;
 		} else if (!strcmp(argv[i], "--reinit")) {
 			reinit = 1;
+			i++;
+		} else if (!strcmp(argv[i], "--refetch")) {
+			raise_force(ACTION_FETCH, &force);	
+			i++;
+		} else if (!strcmp(argv[i], "--recheckout")) {
+			raise_force(ACTION_CHECKOUT, &force);	
+			i++;
+		} else if (!strcmp(argv[i], "--reprepare")) {
+			raise_force(ACTION_FETCH, &force);	
+			i++;
+		} else if (!strcmp(argv[i], "--reconfigure")) {
+			raise_force(ACTION_CONFIGURE, &force);	
+			i++;
+		} else if (!strcmp(argv[i], "--rebuild")) {
+			raise_force(ACTION_BUILD, &force);	
+			i++;
+		} else if (!strcmp(argv[i], "--reinstall")) {
+			raise_force(ACTION_INSTALL, &force);	
 			i++;
 		} else {
 			break;
@@ -159,19 +190,19 @@ int main(int argc, char **argv) {
 	} else if (!strcmp(command, "check")) {
 		return check(config);
 	} else if (!strcmp(command, "fetch")) {
-		return do_source(config, ACTION_FETCH, argc - i, &argv[i]);
+		return do_source(config, ACTION_FETCH, argc - i, &argv[i], force);
 	} else if (!strcmp(command, "checkout")) {
-		return do_source(config, ACTION_CHECKOUT, argc - i, &argv[i]);
+		return do_source(config, ACTION_CHECKOUT, argc - i, &argv[i], force);
 	} else if (!strcmp(command, "patch")) {
-		return do_source(config, ACTION_PATCH, argc - i, &argv[i]);
+		return do_source(config, ACTION_PATCH, argc - i, &argv[i], force);
 	} else if (!strcmp(command, "prepare")) {
-		return do_source(config, ACTION_PREPARE, argc - i, &argv[i]);
+		return do_source(config, ACTION_PREPARE, argc - i, &argv[i], force);
 	} else if (!strcmp(command, "configure")) {
-		return do_package(config, ACTION_CONFIGURE, argc - i, &argv[i]);
+		return do_package(config, ACTION_CONFIGURE, argc - i, &argv[i], force);
 	} else if (!strcmp(command, "build")) {
-		return do_package(config, ACTION_BUILD, argc - i, &argv[i]);
+		return do_package(config, ACTION_BUILD, argc - i, &argv[i], force);
 	} else if (!strcmp(command, "install")) {
-		return do_package(config, ACTION_INSTALL, argc - i, &argv[i]);
+		return do_package(config, ACTION_INSTALL, argc - i, &argv[i], force);
 	} else {
 		error("unknown command '%s'", command);
 		return 1;
