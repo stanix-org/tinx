@@ -42,6 +42,18 @@ static bool plan_check_source_stamp(plan_t *plan, source_t *source, const char *
 	return plan_check_stamp(source_dir, stamp);
 }
 
+static bool plan_check_package_stamp(plan_t *plan, package_t *package, const char *stamp) {
+	char buf[PATH_MAX];
+	const char *build_dir = config_get_package_build_dir(plan->config, package, buf, sizeof(buf));
+	return plan_check_stamp(build_dir, stamp);
+}
+
+static bool plan_check_tool_stamp(plan_t *plan, package_t *tool, const char *stamp) {
+	char buf[PATH_MAX];
+	const char *tool_dir = config_get_package_tool_dir(plan->config, tool, buf, sizeof(buf));
+	return plan_check_stamp(tool_dir, stamp);
+}
+
 static bool plan_force(int action, int force) {
 	return force && action >= force;
 }
@@ -111,6 +123,7 @@ static int plan_install_package_dependencies(plan_t *plan, package_t *package) {
 }
 
 static int plan_add_configure_package(plan_t *plan, package_t *package, int force) {
+	if (!plan_force(ACTION_CONFIGURE, force) && plan_check_package_stamp(plan, package, ".tinx-configured")) return 0;
 	if (plan_install_package_build_dependencies(plan, package) < 0) return -1;
 	if (plan_install_package_dependencies(plan, package) < 0) return -1;
 	if (package->source && plan_add_prepare_source(plan, package->source, force) < 0) return -1;
@@ -119,12 +132,26 @@ static int plan_add_configure_package(plan_t *plan, package_t *package, int forc
 }
 
 static int plan_add_build_package(plan_t *plan, package_t *package, int force) {
+	// TODO : install dependencies when we prevent double add
+	if (!plan_force(ACTION_BUILD, force) && plan_check_package_stamp(plan, package, ".tinx-built")) return 0;
 	if (plan_add_configure_package(plan, package, force) < 0) return -1;
 	if (package->build.count == 0) return 0;
 	return plan_add_action(plan, ACTION_BUILD, package->name, package);
 }
 
 static int plan_add_install_package(plan_t *plan, package_t *package, int force) {
+	// TODO : install dependencies when we prevent double add
+	if (!plan_force(ACTION_INSTALL, force)) {
+		switch (package->type) {
+		case PACKAGE_HOST:
+			// TODO : check package manager ?
+			if (plan_check_package_stamp(plan, package, ".tinx-installed")) return 0;
+			break;
+		case PACKAGE_TOOL:
+			if (plan_check_tool_stamp(plan, package, ".tinx-installed")) return 0;
+			break;
+		}
+	}
 	if (plan_add_build_package(plan, package, force) < 0) return -1;
 	if (package->install.count == 0) return 0;
 	return plan_add_action(plan, ACTION_INSTALL, package->name, package);
