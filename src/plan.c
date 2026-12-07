@@ -23,11 +23,14 @@ int plan_add_action(plan_t *plan, int action, const char *subject, void *data) {
 	return utils_vector_push_back(&plan->actions, &plan_action) == NULL ? -1 : 0;
 }
 
-static int plan_install_source_build_dependencies(plan_t *plan, source_t *source) {
-	utils_vector_typed_foreach (package_t *, build_dependency, &source->build_dependencies) {
-		if (plan_add_package(plan, *build_dependency, ACTION_INSTALL, 0) < 0) return -1;
+static bool plan_has_action(plan_t *plan, int action, void *data) {
+	// TODO : use an action or something
+	utils_vector_typed_foreach (plan_action_t, plan_action, &plan->actions) {
+		if (plan_action->action == action && plan_action->data == data) {
+			return true;
+		}
 	}
-	return 0;
+	return false;
 }
 
 static bool plan_check_stamp(const char *dir, const char *stamp) {
@@ -58,7 +61,15 @@ static bool plan_force(int action, int force) {
 	return force && action >= force;
 }
 
+static int plan_install_source_build_dependencies(plan_t *plan, source_t *source) {
+	utils_vector_typed_foreach (package_t *, build_dependency, &source->build_dependencies) {
+		if (plan_add_package(plan, *build_dependency, ACTION_INSTALL, 0) < 0) return -1;
+	}
+	return 0;
+}
+
 static int plan_add_fetch_source(plan_t *plan, source_t *source, int force) {
+	if (plan_has_action(plan, ACTION_FETCH, source)) return 0;
 	// local sources won't need fetch
 	if (source->type == SOURCE_DIR) return 0;
 
@@ -68,6 +79,7 @@ static int plan_add_fetch_source(plan_t *plan, source_t *source, int force) {
 }
 
 static int plan_add_checkout_source(plan_t *plan, source_t *source, int force) {
+	if (plan_has_action(plan, ACTION_CHECKOUT, source)) return 0;
 	// local sources won't need checkout
 	if (source->type == SOURCE_DIR) return 0;
 
@@ -78,6 +90,7 @@ static int plan_add_checkout_source(plan_t *plan, source_t *source, int force) {
 }
 
 static int plan_add_patch_source(plan_t *plan, source_t *source, int force) {
+	if (plan_has_action(plan, ACTION_PATCH, source)) return 0;
 	if (!plan_force(ACTION_PATCH, force) && plan_check_source_stamp(plan, source, ".tinx-patched")) return 0;
 	if (plan_add_checkout_source(plan, source, force) < 0) return -1;
 	
@@ -86,6 +99,7 @@ static int plan_add_patch_source(plan_t *plan, source_t *source, int force) {
 }
 
 static int plan_add_prepare_source(plan_t *plan, source_t *source, int force) {
+	if (plan_has_action(plan, ACTION_PREPARE, source)) return 0;
 	if (!plan_force(ACTION_PREPARE, force) && plan_check_source_stamp(plan, source, ".tinx-prepared")) return 0;
 	if (plan_install_source_build_dependencies(plan, source) < 0) return -1;
 	if (plan_add_patch_source(plan, source, force) < 0) return -1;
@@ -123,6 +137,7 @@ static int plan_install_package_dependencies(plan_t *plan, package_t *package) {
 }
 
 static int plan_add_configure_package(plan_t *plan, package_t *package, int force) {
+	if (plan_has_action(plan, ACTION_CONFIGURE, package)) return 0;
 	if (!plan_force(ACTION_CONFIGURE, force) && plan_check_package_stamp(plan, package, ".tinx-configured")) return 0;
 	if (plan_install_package_build_dependencies(plan, package) < 0) return -1;
 	if (plan_install_package_dependencies(plan, package) < 0) return -1;
@@ -132,15 +147,19 @@ static int plan_add_configure_package(plan_t *plan, package_t *package, int forc
 }
 
 static int plan_add_build_package(plan_t *plan, package_t *package, int force) {
-	// TODO : install dependencies when we prevent double add
+	if (plan_has_action(plan, ACTION_BUILD, package)) return 0;
 	if (!plan_force(ACTION_BUILD, force) && plan_check_package_stamp(plan, package, ".tinx-built")) return 0;
+	if (plan_install_package_dependencies(plan, package) < 0) return -1;
+	if (plan_install_package_build_dependencies(plan, package) < 0) return -1;
 	if (plan_add_configure_package(plan, package, force) < 0) return -1;
 	if (package->build.count == 0) return 0;
 	return plan_add_action(plan, ACTION_BUILD, package->name, package);
 }
 
 static int plan_add_install_package(plan_t *plan, package_t *package, int force) {
-	// TODO : install dependencies when we prevent double add
+	if (plan_has_action(plan, ACTION_INSTALL, package)) return 0;
+	if (plan_install_package_dependencies(plan, package) < 0) return -1;
+	if (plan_install_package_build_dependencies(plan, package) < 0) return -1;
 	if (!plan_force(ACTION_INSTALL, force)) {
 		switch (package->type) {
 		case PACKAGE_HOST:
@@ -507,7 +526,14 @@ static bool plan_checkout_source(plan_t *plan, source_t *source) {
 	const char *source_dir = config_get_source_dir(plan->config, source, source_buf, sizeof(source_buf));
 	switch (source->type) {
 	case SOURCE_GIT:
-		if (!simple_exec(source_dir, "git", "checkout", "--detach", source->tag ? source->tag : source->commit, NULL)) return false;
+		if (source->tag) {
+			char *tag = plan_expand_source_string(plan, source->tag, source);
+			bool status = simple_exec(source_dir, "git", "checkout", "--detach", tag, NULL);
+			free(tag);
+			if (!status) return false;
+		} else {
+			if (!simple_exec(source_dir, "git", "checkout", "--detach", source->commit, NULL)) return false;
+		}
 		break;
 	case SOURCE_TAR:;
 		char *tar = plan_expand_source_string(plan, source->tar, source);
@@ -515,7 +541,7 @@ static bool plan_checkout_source(plan_t *plan, source_t *source) {
 
 		// HACK : won't work for every archive
 		warning("tar archive support is broken");
-		if (!simple_exec(plan->config->source_dir, "tar", "xf", get_basename(tar), source->subdir)) {
+		if (!simple_exec(plan->config->source_dir, "tar", "xf", get_basename(tar), source->subdir, NULL)) {
 			free(tar);
 			return false;
 		}
