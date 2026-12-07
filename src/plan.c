@@ -66,8 +66,8 @@ static int plan_add_patch_source(plan_t *plan, source_t *source) {
 }
 
 static int plan_add_prepare_source(plan_t *plan, source_t *source) {
-	if (plan_add_patch_source(plan, source) < 0) return -1;
 	if (plan_install_source_build_dependencies(plan, source) < 0) return -1;
+	if (plan_add_patch_source(plan, source) < 0) return -1;
 	if (source->prepare.count == 0) return 0;
 	return plan_add_action(plan, ACTION_PREPARE, source->name, source);
 }
@@ -346,7 +346,7 @@ error:
 	return false;
 }
 
-static bool plan_exec_command(plan_t *plan, const char *default_cwd, command_t *command, plan_get_var_t get_var, void *data) {
+static bool plan_exec_command(plan_t *plan, const char *default_cwd, utils_vector_t *tools, command_t *command, plan_get_var_t get_var, void *data) {
 	utils_vector_t args;
 	string_vector_init(&args);
 	utils_vector_typed_foreach (const char *, arg, &command->args) {
@@ -357,10 +357,22 @@ static bool plan_exec_command(plan_t *plan, const char *default_cwd, command_t *
 
 	utils_vector_t env;
 	string_vector_init(&env);
-	utils_vector_typed_foreach (const char *, var, &command->args) {
+	utils_vector_typed_foreach (const char *, var, &command->env) {
 		char *value = plan_expand_string(plan, *var, get_var, data);
 		if (!value) goto free_env;
 		if (!string_vector_push_back(&env, value)) goto free_env;
+	}
+	
+	if (tools) {
+		utils_vector_t paths;
+		if (!plan_setup_paths(plan, tools, &paths)) goto free_env;
+		utils_vector_typed_foreach (char *, path, &paths) {
+			if (!string_vector_push_back(&env, *path)) {
+				// TODO : fix env leak
+				goto free_env;
+			}
+		}
+		utils_vector_destroy(&paths);
 	}
 	
 	char *cwd = NULL;
@@ -382,9 +394,9 @@ free_args:
 	return ret;
 }
 
-static bool plan_exec_commands(plan_t *plan, const char *default_cwd, utils_vector_t *commands, plan_get_var_t get_var, void *data) {
+static bool plan_exec_commands(plan_t *plan, const char *default_cwd, utils_vector_t *tools, utils_vector_t *commands, plan_get_var_t get_var, void *data) {
 	utils_vector_typed_foreach (command_t, command, commands) {
-		if (!plan_exec_command(plan, default_cwd, command, get_var, data)) return false;
+		if (!plan_exec_command(plan, default_cwd, tools, command, get_var, data)) return false;
 	}
 	return true;
 }
@@ -395,6 +407,14 @@ static const char *plan_get_source_var(plan_t *plan, const char *name, void *dat
 	if (!strcmp(name, "version")) return source->version;
 	if (!strcmp(name, "revision")) return source->revision;
 	return NULL;
+}
+
+static bool plan_exec_source_commands(plan_t *plan, source_t *source, const char *default_cwd, utils_vector_t *commands) {
+	utils_vector_t tools;
+	if (!plan_get_source_tools_list(plan, source, &tools)) return false;
+	bool status = plan_exec_commands(plan, default_cwd, &tools, commands, plan_get_source_var, source);
+	utils_vector_destroy(&tools);
+	return status;
 }
 
 static char *plan_expand_source_string(plan_t *plan, const char *string, source_t *source) {
@@ -475,7 +495,7 @@ static bool plan_prepare_source(plan_t *plan, source_t *source) {
 	char source_buf[PATH_MAX];
 	const char *source_dir = config_get_source_dir(plan->config, source, source_buf, sizeof(source_buf));
 
-	if (!plan_exec_commands(plan, source_dir, &source->prepare, plan_get_source_var, source)) return false;
+	if (!plan_exec_source_commands(plan, source, source_dir, &source->prepare)) return false;
 
 	char prepared_path[PATH_MAX];
 	snprintf(prepared_path, sizeof(prepared_path), "%s/.tinx-prepared", source_dir);
@@ -505,12 +525,20 @@ static const char *plan_get_package_var(plan_t *plan, const char *name, void *da
 	return NULL;
 }
 
+static bool plan_exec_package_commands(plan_t *plan, package_t *package, const char *default_cwd, utils_vector_t *commands) {
+	utils_vector_t tools;
+	if (!plan_get_package_tools_list(plan, package, &tools)) return false;
+	bool status = plan_exec_commands(plan, default_cwd, &tools, commands, plan_get_package_var, package);
+	utils_vector_destroy(&tools);
+	return status;
+}
+
 static bool plan_configure_package(plan_t *plan, package_t *package) {
 	char build_buf[PATH_MAX];
 	const char *build_dir = config_get_package_build_dir(plan->config, package, build_buf, sizeof(build_buf));
 
 	if (!os_mkdir_parents(build_dir)) return false;
-	if (!plan_exec_commands(plan, build_dir, &package->configure, plan_get_package_var, package)) return false;
+	if (!plan_exec_package_commands(plan, package, build_dir, &package->configure)) return false;
 
 	char configured_path[PATH_MAX];
 	snprintf(configured_path, sizeof(configured_path), "%s/.tinx-configured", build_dir);
@@ -521,7 +549,7 @@ static bool plan_build_package(plan_t *plan, package_t *package) {
 	char build_buf[PATH_MAX];
 	const char *build_dir = config_get_package_build_dir(plan->config, package, build_buf, sizeof(build_buf));
 
-	if (!plan_exec_commands(plan, build_dir, &package->build, plan_get_package_var, package)) return false;
+	if (!plan_exec_package_commands(plan, package, build_dir, &package->build)) return false;
 
 	char built_path[PATH_MAX];
 	snprintf(built_path, sizeof(built_path), "%s/.tinx-built", build_dir);
@@ -535,7 +563,7 @@ static bool plan_install_package_tool(plan_t *plan, package_t *package) {
 	char tool_buf[PATH_MAX];
 	const char *tool_dir = config_get_package_tool_dir(plan->config, package, tool_buf, sizeof(tool_buf));
 
-	if (!plan_exec_commands(plan, build_dir, &package->install, plan_get_package_var, package)) return false;
+	if (!plan_exec_package_commands(plan, package, build_dir, &package->install)) return false;
 
 	char installed_path[PATH_MAX];
 	snprintf(installed_path, sizeof(installed_path), "%s/.tinx-installed", tool_dir);
