@@ -262,6 +262,11 @@ bool os_exec(utils_vector_t *args, utils_vector_t *env, const char *cwd) {
 		if (cwd && !os_change_cwd(cwd)) {
 			exit(1);
 		}
+		if (env) {
+			utils_vector_typed_foreach (char *, var, env) {
+				if (!os_env_set(*var)) exit(1);
+			}
+		}
 		// TODO : setup env
 		string_vector_push_back(args, NULL);
 		const char *command = *(char**)utils_vector_at(args, 0);
@@ -281,6 +286,14 @@ bool os_exec(utils_vector_t *args, utils_vector_t *env, const char *cwd) {
 	}
 
 	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+		return false;
+	}
+	return true;
+}
+
+bool os_env_set(char *var) {
+	if (putenv(var) < 0) {
+		error("%s : %s", var, strerror(errno));
 		return false;
 	}
 	return true;

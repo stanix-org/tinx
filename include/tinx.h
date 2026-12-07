@@ -113,6 +113,7 @@ typedef struct option {
 typedef struct config {
 	utils_vector_t options;
 	site_t *site;
+	char *build_dir;
 	char *site_dir;
 	char *source_dir;
 	char *tool_dir;
@@ -208,7 +209,7 @@ const char *site_get_repository_url(site_t *site, const char *repository_name);
 
 config_t *config_parse(const char *path);
 void config_load(config_t *config);
-config_t *config_create(const char *site_dir);
+config_t *config_create(const char *site_dir, const char *build_dir);
 option_t *config_get_option(config_t *config, const char *name);
 void config_set_site_dir(config_t *config, const char *site_dir);
 void config_set_tool_dir(config_t *config, const char *tool_dir);
@@ -261,4 +262,5 @@ const char *os_mkdir_tmp(char *buf, size_t buf_size);
 bool os_copy(const char *source, const char *dest);
 bool os_remove(const char *path);
 bool os_exec(utils_vector_t *args, utils_vector_t *env, const char *cwd);
+bool os_env_set(char *var);
 #endif

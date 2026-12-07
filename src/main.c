@@ -137,7 +137,7 @@ int main(int argc, char **argv) {
 				error("init requires an argument when initalizing a new build directory");
 				return 1;
 			}
-			config = config_create(argv[i]);
+			config = config_create(argv[i], ".");
 		} else if (!reinit) {
 			error("build directory already initalized, use --reinit");
 			return 1;

@@ -1,5 +1,6 @@
 #include <tinx.h>
 #include <limits.h>
+#include <tinx.h>
 
 static parser_table_t option_table = PARSER_DEFINE_TABLE(
 	NULL,
@@ -29,6 +30,30 @@ static parser_table_t config_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_TABLE("config", 0 /* the wole table itself */, &config_desc_table),
 );
 
+static bool config_setup_defaults(config_t *config) {
+	if (!config->source_dir) {
+		char source_dir[PATH_MAX];
+		snprintf(source_dir, sizeof(source_dir), "%s/src", config->build_dir);
+		config->source_dir = xstrdup(source_dir);
+	}
+	if (!config->tool_dir) {
+		char tool_dir[PATH_MAX];
+		snprintf(tool_dir, sizeof(tool_dir), "%s/tools", config->build_dir);
+		config->tool_dir = xstrdup(tool_dir);
+	}
+	if (!config->sysroot) {
+		char sysroot[PATH_MAX];
+		snprintf(sysroot, sizeof(sysroot), "%s/sysroot", config->build_dir);
+		config->sysroot = xstrdup(sysroot);
+	}
+	if (!config->package_dir) {
+		char package_dir[PATH_MAX];
+		snprintf(package_dir, sizeof(package_dir), "%s/packages", config->build_dir);
+		config->package_dir = xstrdup(package_dir);
+	}
+	return true;
+}
+
 config_t *config_parse(const char *path) {
 	config_t *config = xzalloc(sizeof(config_t));
 
@@ -51,39 +76,21 @@ config_t *config_parse(const char *path) {
 		error("%s : config file must have a site_directory", path);
 		exit(1);
 	}
-	
+
+
 	char abs_buf[PATH_MAX];
 	const char *abs_path = get_realpath(abs_buf, sizeof(abs_buf), path);
 
-	if (!config->source_dir) {
-		char buf[PATH_MAX];
-		char source_dir[PATH_MAX];
-		snprintf(source_dir, sizeof(source_dir), "%s/src", get_dirname(buf, sizeof(buf), abs_path));
-		config->source_dir = xstrdup(source_dir);
-	}
-	if (!config->tool_dir) {
-		char buf[PATH_MAX];
-		char tool_dir[PATH_MAX];
-		snprintf(tool_dir, sizeof(tool_dir), "%s/tools", get_dirname(buf, sizeof(buf), abs_path));
-		config->tool_dir = xstrdup(tool_dir);
-	}
-	if (!config->sysroot) {
-		char buf[PATH_MAX];
-		char sysroot[PATH_MAX];
-		snprintf(sysroot, sizeof(sysroot), "%s/sysroot", get_dirname(buf, sizeof(buf), abs_path));
-		config->sysroot = xstrdup(sysroot);
-	}
-	if (!config->package_dir) {
-		char buf[PATH_MAX];
-		char package_dir[PATH_MAX];
-		snprintf(package_dir, sizeof(package_dir), "%s/packages", get_dirname(buf, sizeof(buf), abs_path));
-		config->package_dir = xstrdup(package_dir);
-	}
+	char build_buf[PATH_MAX];
+	const char *build_dir = get_dirname(build_buf, sizeof(build_buf), abs_path);
+	config->build_dir = xstrdup(build_dir);
 
 	return config;
 }
 
 void config_load(config_t *config) {
+	config_setup_defaults(config);
+
 	char site_path[PATH_MAX];
 	snprintf(site_path, sizeof(site_path), "%s/site.toml", config->site_dir);
 	config->site = site_load(site_path);
@@ -101,9 +108,12 @@ void config_load(config_t *config) {
 	}
 }
 
-config_t *config_create(const char *site_dir) {
+config_t *config_create(const char *site_dir, const char *build_dir) {
 	config_t *config = xzalloc(sizeof(config_t));
 	config->site_dir = xstrdup(site_dir);
+
+	char abs_buf[PATH_MAX];
+	config->build_dir = xstrdup(get_realpath(abs_buf, sizeof(abs_buf), build_dir));
 	return config;
 }
 
@@ -141,9 +151,11 @@ void config_free(config_t *config) {
 	utils_vector_typed_foreach (option_t, option, &config->options) {
 		option_destroy(option);
 	}
+	free(config->build_dir);
 	free(config->site_dir);
 	free(config->source_dir);
 	free(config->tool_dir);
+	free(config->sysroot);
 	free(config->repository);
 	free(config);
 }
@@ -158,9 +170,10 @@ option_t *config_get_option(config_t *config, const char *name) {
 }
 
 void config_set_site_dir(config_t *config, const char *site_dir) {
-	free(config->site_dir);
 	char buf[PATH_MAX];
+	char *old = config->site_dir;
 	config->site_dir = xstrdup(get_realpath(buf, sizeof(buf), site_dir));
+	free(old);
 }
 
 void config_set_tool_dir(config_t *config, const char *tool_dir) {
