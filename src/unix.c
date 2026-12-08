@@ -222,6 +222,14 @@ bool os_copy(const char *source, const char *dest) {
 	return true;
 }
 
+bool os_rename(const char *source, const char *dest) {
+	if (rename(source, dest) < 0) {
+		error("%s : %d", dest, strerror(errno));
+		return false;
+	}
+	return true;
+}
+
 bool os_remove(const char *path) {
 	if (remove(path) >= 0) return true;
 	if (errno == ENOTEMPTY) {

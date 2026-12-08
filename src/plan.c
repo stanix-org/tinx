@@ -539,13 +539,48 @@ static bool plan_checkout_source(plan_t *plan, source_t *source) {
 		char *tar = plan_expand_source_string(plan, source->tar, source);
 		if (!tar) return false;
 
-		// HACK : won't work for every archive
-		warning("tar archive support is broken");
-		if (!simple_exec(plan->config->source_dir, "tar", "xf", get_basename(tar), source->subdir, NULL)) {
-			free(tar);
-			return false;
-		}
+		char tar_path[PATH_MAX];
+		snprintf(tar_path, sizeof(tar_path), "%s/%s", plan->config->source_dir, get_basename(tar));
 		free(tar);
+
+		if (source->subdir) {
+			char *subdir = plan_expand_source_string(plan, source->subdir, source);
+			if (!subdir) return false;
+
+			char tmp_dir[PATH_MAX];
+			snprintf(tmp_dir, sizeof(tmp_dir), "%s/%s-tmp", plan->config->source_dir, source->dir);
+			if (!os_mkdir_parents(tmp_dir)) {
+				free(subdir);
+				return false;
+			}
+
+			if (!simple_exec(tmp_dir, "tar", "xf", tar_path, subdir, NULL)) {
+				free(subdir);
+				os_remove(tmp_dir);
+				return false;
+			}
+			
+			char subdir_path[PATH_MAX];
+			snprintf(subdir_path, sizeof(subdir_path), "%s/%s", tmp_dir, subdir);
+			free(subdir);
+			// HACK : keep the fetched stamp
+			if (plan_check_source_stamp(plan, source, ".tinx-fetched")) {
+				char checked_path[PATH_MAX];
+				snprintf(checked_path, sizeof(checked_path), "%s/.tinx-checked", source_dir);
+				if (!os_touch(checked_path)) {
+					os_remove(tmp_dir);
+					return false;
+				}
+			}
+			os_remove(source_dir);
+			if (!os_rename(subdir_path, source_dir)) {
+				os_remove(tmp_dir);
+				return false;
+			}
+			os_remove(tmp_dir);
+		} else {
+			if (!simple_exec(source_dir, "tar", "xf", tar_path, NULL)) return false;
+		}
 		break;
 	}
 

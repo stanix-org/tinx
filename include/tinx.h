@@ -260,6 +260,7 @@ bool os_symlink(const char *path, const char *target);
 bool os_readlink(const char *path, char *buf, size_t buf_size);
 const char *os_mkdir_tmp(char *buf, size_t buf_size);
 bool os_copy(const char *source, const char *dest);
+bool os_rename(const char *source, const char *dest);
 bool os_remove(const char *path);
 bool os_exec(utils_vector_t *args, utils_vector_t *env, const char *cwd);
 bool os_env_set(char *var);
