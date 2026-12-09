@@ -668,11 +668,21 @@ static bool plan_install_package_tool(plan_t *plan, package_t *package) {
 	return os_touch(installed_path);
 }
 
+static bool plan_install_package_host(plan_t *plan, package_t *package) {
+	char build_buf[PATH_MAX];
+	const char *build_dir = config_get_package_build_dir(plan->config, package, build_buf, sizeof(build_buf));
+
+	if (!plan_exec_package_commands(plan, package, build_dir, &package->install)) return false;
+
+	char installed_path[PATH_MAX];
+	snprintf(installed_path, sizeof(installed_path), "%s/.tinx-installed", build_dir);
+	return os_touch(installed_path);
+}
+
 static bool plan_install_package(plan_t *plan, package_t *package) {
 	switch (package->type) {
 	case PACKAGE_HOST:
-		fprintf(stderr, "TODO : host package install\n");
-		return true;
+		return plan_install_package_host(plan, package);
 	case PACKAGE_TOOL:
 		return plan_install_package_tool(plan, package);
 	default:
