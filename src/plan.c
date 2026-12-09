@@ -136,6 +136,19 @@ static int plan_install_package_dependencies(plan_t *plan, package_t *package) {
 	return 0;
 }
 
+static const char *plan_get_package_package_path(plan_t *plan, package_t *package, char *buf, size_t buf_size) {
+	switch (package->type) {
+	case PACKAGE_HOST:
+		// TODO ask the package manager?
+		return NULL;
+	case PACKAGE_TOOL:
+		snprintf(buf, buf_size, "%s/%s-%s_%s-"HOST".tar.gz", plan->config->tool_dir, package->name, package->version ? package->version : "0.0.0", package->revision ? package->revision : "0");
+		return buf;
+	default:
+		return NULL;
+	}
+}
+
 static int plan_add_configure_package(plan_t *plan, package_t *package, int force) {
 	if (plan_has_action(plan, ACTION_CONFIGURE, package)) return 0;
 	if (!plan_force(ACTION_CONFIGURE, force) && plan_check_package_stamp(plan, package, ".tinx-configured")) return 0;
@@ -176,6 +189,21 @@ static int plan_add_install_package(plan_t *plan, package_t *package, int force)
 	return plan_add_action(plan, ACTION_INSTALL, package->name, package);
 }
 
+static int plan_add_package_package(plan_t *plan, package_t *package, int force) {
+	if (plan_has_action(plan, ACTION_PACKAGE, package)) return 0;
+	if (plan_add_install_package(plan, package, force) < 0) return -1;
+
+	if (package->type == PACKAGE_HOST) {
+		warning("packaging host packages is currently not supported");
+		return 0;
+	}
+
+	char package_path[PATH_MAX];
+	plan_get_package_package_path(plan, package, package_path, sizeof(package_path));
+	if (!plan_force(ACTION_PACKAGE, force) && file_exist(package_path)) return 0;
+	return plan_add_action(plan, ACTION_PACKAGE, package->name, package);
+}
+
 int plan_add_package(plan_t *plan, package_t *package, int action, int force) {
 	switch (action) {
 	case ACTION_CONFIGURE:
@@ -184,6 +212,8 @@ int plan_add_package(plan_t *plan, package_t *package, int action, int force) {
 		return plan_add_build_package(plan, package, force);
 	case ACTION_INSTALL:
 		return plan_add_install_package(plan, package, force);
+	case ACTION_PACKAGE:
+		return plan_add_package_package(plan, package, force);
 	default:
 		return 0;
 	}
@@ -205,6 +235,8 @@ static const char *action_to_string(int action) {
 		return "build";
 	case ACTION_INSTALL:
 		return "install";
+	case ACTION_PACKAGE:
+		return "package";
 	default:
 		return "unknown";
 	}
@@ -690,6 +722,25 @@ static bool plan_install_package(plan_t *plan, package_t *package) {
 	}
 }
 
+static bool plan_package_package_tool(plan_t *plan, package_t *package) {
+	char package_buf[PATH_MAX];
+	const char *package_path = plan_get_package_package_path(plan, package, package_buf, sizeof(package_buf));
+
+	return simple_exec(plan->config->tool_dir, "tar", "cf", package_path, package->name, NULL);
+}
+
+static bool plan_package_package(plan_t *plan, package_t *package) {
+	switch (package->type) {
+	case PACKAGE_HOST:
+		warning("packaging host packages is currently unsupported");
+		return true;
+	case PACKAGE_TOOL:
+		return plan_package_package_tool(plan, package);
+	default:
+		return true;
+	}
+}
+
 static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t index, size_t total) {
 	fprintf(stderr, "[%zu/%zu] %s %s\n", index + 1, total, action_to_string(plan_action->action), plan_action->subject);
 
@@ -706,6 +757,8 @@ static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t
 		return plan_build_package(plan, plan_action->data);
 	case ACTION_INSTALL:
 		return plan_install_package(plan, plan_action->data);
+	case ACTION_PACKAGE:
+		return plan_package_package(plan, plan_action->data);
 	default:
 		fprintf(stderr, "TODO : %s\n", action_to_string(plan_action->action));
 		return true;

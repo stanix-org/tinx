@@ -13,7 +13,8 @@ void help(void) {
 	error("--reprepare             : force a reprepare");
 	error("--reconfigure           : force a reconfigure");
 	error("--rebuild               : force a rebuild");
-	error("--reinstaml             : force a reinstall");
+	error("--reinstall             : force a reinstall");
+	error("--repackage             : force a repackage");
 	puts("check                    : check if the build directory and site are valid");
 	puts("fetch   SOURCE...        : fetch sources");
 	puts("checkout SOURCE...       : checkout sources");
@@ -22,6 +23,7 @@ void help(void) {
 	puts("configure PACKAGE...     : configure packages");
 	puts("build PACKAGE...         : build packages");
 	puts("install PACKAGE...       : install packages");
+	puts("package PACKAGE...       : pack packages");
 }
 
 static int init(config_t *config) {
@@ -144,6 +146,9 @@ int main(int argc, char **argv) {
 		} else if (!strcmp(argv[i], "--reinstall")) {
 			raise_force(ACTION_INSTALL, &force);	
 			i++;
+		} else if (!strcmp(argv[i], "--repackage")) {
+			raise_force(ACTION_PACKAGE, &force);	
+			i++;
 		} else {
 			break;
 		}
@@ -203,6 +208,8 @@ int main(int argc, char **argv) {
 		return do_package(config, ACTION_BUILD, argc - i, &argv[i], force);
 	} else if (!strcmp(command, "install")) {
 		return do_package(config, ACTION_INSTALL, argc - i, &argv[i], force);
+	} else if (!strcmp(command, "package")) {
+		return do_package(config, ACTION_PACKAGE, argc - i, &argv[i], force);
 	} else {
 		error("unknown command '%s'", command);
 		return 1;
