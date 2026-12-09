@@ -1,5 +1,7 @@
 #!/bin/sh
 
+# tinx boostrap script
+
 tinx_boostrap_project () {
 	PROJECT="$1"
 	GIT="$2"
@@ -30,7 +32,7 @@ tinx_boostrap_project () {
 tinx_boostrap () {
 	tinx_boostrap_project "libutils" "https://github.com/stanix-org/libutils" "d718745faaa78704e57ba7775420cc04c34b515a"
 	tinx_boostrap_project "libtoml" "https://github.com/stanix-org/libtoml" "754a07da2a3dae81af73509083c1a0230f039bba"
-	tinx_boostrap_project "tinx" "https://github.com/stanix-org/tinx" "4e16c5d51bee7852e0360f598be355fd7b974d6c"
+	tinx_boostrap_project "tinx" "https://github.com/stanix-org/tinx" "ef88bb2e91c9ad17f500ba6a0d0ef3897f57b66c"
 	touch "$BOOSTRAP_DIR/.tinx-bootstrapped"
 }
 
