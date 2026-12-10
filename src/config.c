@@ -2,6 +2,8 @@
 #include <limits.h>
 #include <tinx.h>
 
+#define CONTAINER_TOOL_DIR "/var/lib/tinx/tools"
+
 static parser_table_t option_table = PARSER_DEFINE_TABLE(
 	NULL,
 	sizeof(option_t),
@@ -20,6 +22,7 @@ static parser_table_t config_desc_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("tool_dir",         offsetof(config_t, tool_dir)),
 	PARSER_FIELD_STRING("sysroot",          offsetof(config_t, sysroot)),
 	PARSER_FIELD_STRING("package_dir",      offsetof(config_t, package_dir)),
+	PARSER_FIELD_STRING("container",        offsetof(config_t, container)),
 	PARSER_FIELD_LONG("parallelism",        offsetof(config_t, parallelism)),
 	PARSER_FIELD_ARRAY("options",           offsetof(config_t, options), PARSER_TABLE(&option_table)),
 );
@@ -129,6 +132,9 @@ void config_write(config_t *config, const char *path) {
 	if (config->repository) {
 		fprintf(file, "repository = \"%s\"\n", config->repository);
 	}
+	if (config->container) {
+		fprintf(file, "container = \"%s\"\n", config->container);
+	}
 	if (config->parallelism != 0) {
 		fprintf(file, "parallelism = %ld\n", config->parallelism);
 	}
@@ -200,6 +206,17 @@ void config_set_repository(config_t *config, const char *repository) {
 	config->repository = xstrdup(repository);
 }
 
+void config_set_container(config_t *config, const char *container) {
+	if (!strcmp(container, "none")) {
+		container = NULL;
+	} else if (strcmp(container, "proot")) {
+		error("invalid container '%s'", container);
+		exit(1);
+	}
+	free(config->container);
+	config->container = container ? xstrdup(container) : NULL;
+}
+
 void config_set_option(config_t *config, const char *name, const char *value) {
 	utils_vector_typed_foreach (option_t, option, &config->options) {
 		if (strcmp(option->name, name)) continue;
@@ -220,6 +237,10 @@ void config_set_option(config_t *config, const char *name, const char *value) {
 	utils_vector_push_back(&config->options, &option);
 }
 
+const char *config_get_effective_tool_dir(config_t *config) {
+	return config->container ? CONTAINER_TOOL_DIR : config->tool_dir;
+}
+
 const char *config_get_source_dir(config_t *config, source_t *source, char *buf, size_t buf_size) {
 	switch (source->type) {
 	case SOURCE_DIR:
@@ -237,6 +258,11 @@ const char *config_get_package_build_dir(config_t *config, package_t *package, c
 
 const char *config_get_package_tool_dir(config_t *config, package_t *package, char *buf, size_t buf_size) {
 	snprintf(buf, buf_size, "%s/%s", config->tool_dir, package->name);
+	return buf;
+}
+
+const char *config_get_package_effective_tool_dir(config_t *config, package_t *package, char *buf, size_t buf_size) {
+	snprintf(buf, buf_size, "%s/%s", config_get_effective_tool_dir(config), package->name);
 	return buf;
 }
 

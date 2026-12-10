@@ -299,6 +299,22 @@ bool os_exec(utils_vector_t *args, utils_vector_t *env, const char *cwd) {
 	return true;
 }
 
+bool os_simple_exec(const char *cwd, const char *arg, ...) {
+	utils_vector_t command_args;
+	string_vector_init(&command_args);
+
+	va_list args;
+	va_start(args, arg);
+	while (arg) {
+		string_vector_push_back(&command_args, (char*)arg);
+		arg = va_arg(args, const char *);
+	}
+
+	bool ret = os_exec(&command_args, NULL, cwd);
+	utils_vector_destroy(&command_args);
+	return ret;
+}
+
 bool os_env_set(char *var) {
 	if (putenv(var) < 0) {
 		error("%s : %s", var, strerror(errno));

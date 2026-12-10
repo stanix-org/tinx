@@ -121,6 +121,7 @@ typedef struct config {
 	char *sysroot;
 	char *repository;
 	const char *repository_url;
+	char *container;
 	long parallelism;
 } config_t;
 
@@ -215,12 +216,15 @@ void config_set_site_dir(config_t *config, const char *site_dir);
 void config_set_tool_dir(config_t *config, const char *tool_dir);
 void config_set_sysroot(config_t *config, const char *sysroot);
 void config_set_repository(config_t *config, const char *repository);
+void config_set_container(config_t *config, const char *container);
 void config_set_option(config_t *config, const char *name, const char *value);
 void config_write(config_t *config, const char *path);
 void config_free(config_t *config);
+const char *config_get_effective_tool_dir(config_t *config);
 const char *config_get_source_dir(config_t *config, source_t *source, char *buf, size_t buf_size);
 const char *config_get_package_build_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
 const char *config_get_package_tool_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
+const char *config_get_package_effective_tool_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
 const char *config_get_package_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
 
 plan_t *plan_create(config_t *config);
@@ -263,5 +267,6 @@ bool os_copy(const char *source, const char *dest);
 bool os_rename(const char *source, const char *dest);
 bool os_remove(const char *path);
 bool os_exec(utils_vector_t *args, utils_vector_t *env, const char *cwd);
+bool os_simple_exec(const char *cwd, const char *arg, ...);
 bool os_env_set(char *var);
 #endif

@@ -6,6 +6,7 @@ void help(void) {
 	puts("-C dir        : specify the build directory");
 	puts("--reinit      : reinitalize a build directory");
 	puts("--repository  : specify a repository");
+	puts("--container   : specify a container (proot or none)");
 	puts("--parallelism : number of parallel processes to run (0 for the number of cpus)");
 	puts("init SITE [SITE-OPTIONS] : initalize a build directory");
 	error("--refetch               : force a refetch");
@@ -93,6 +94,7 @@ int main(int argc, char **argv) {
 	int reinit = 0;
 	int i = 1;
 	const char *repository = NULL;
+	const char *container = NULL;
 	long parallelism = -1;
 	int force = 0;
 	while (i < argc) {
@@ -111,6 +113,14 @@ int main(int argc, char **argv) {
 				return 1;
 			}
 			repository = argv[i];
+			i++;
+		} else if (!strcmp(argv[i], "--container")) {
+			i++;
+			if (i >= argc) {
+				error("--container require an argument");
+				return 1;
+			}
+			container = argv[i];
 			i++;
 		} else if (!strcmp(argv[i], "--parallelism")) {
 			i++;
@@ -188,6 +198,7 @@ int main(int argc, char **argv) {
 	config_load(config);
 
 	if (repository) config_set_repository(config, repository);
+	if (container) config_set_container(config, container);
 	if (parallelism != -1) config->parallelism = parallelism;
 
 	if (!strcmp(command, "init")) {

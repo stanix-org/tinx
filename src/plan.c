@@ -169,21 +169,24 @@ static int plan_add_build_package(plan_t *plan, package_t *package, int force) {
 	return plan_add_action(plan, ACTION_BUILD, package->name, package);
 }
 
+static bool plan_is_package_installed(plan_t *plan, package_t *package) {
+	switch (package->type) {
+	case PACKAGE_HOST:
+		// TODO : check package manager ?
+		if (plan_check_package_stamp(plan, package, ".tinx-installed")) return true;
+		break;
+	case PACKAGE_TOOL:
+		if (plan_check_tool_stamp(plan, package, ".tinx-installed")) return true;
+		break;
+	}
+	return false;
+}
+
 static int plan_add_install_package(plan_t *plan, package_t *package, int force) {
 	if (plan_has_action(plan, ACTION_INSTALL, package)) return 0;
 	if (plan_install_package_dependencies(plan, package) < 0) return -1;
 	if (plan_install_package_build_dependencies(plan, package) < 0) return -1;
-	if (!plan_force(ACTION_INSTALL, force)) {
-		switch (package->type) {
-		case PACKAGE_HOST:
-			// TODO : check package manager ?
-			if (plan_check_package_stamp(plan, package, ".tinx-installed")) return 0;
-			break;
-		case PACKAGE_TOOL:
-			if (plan_check_tool_stamp(plan, package, ".tinx-installed")) return 0;
-			break;
-		}
-	}
+	if (!plan_force(ACTION_INSTALL, force) && plan_is_package_installed(plan, package)) return 0;
 	if (plan_add_build_package(plan, package, force) < 0) return -1;
 	if (package->install.count == 0) return 0;
 	return plan_add_action(plan, ACTION_INSTALL, package->name, package);
@@ -319,22 +322,6 @@ error:
 	return (char*)utils_string_to_cstr(&str);
 }
 
-static bool simple_exec(const char *cwd, const char *arg, ...) {
-	utils_vector_t command_args;
-	string_vector_init(&command_args);
-
-	va_list args;
-	va_start(args, arg);
-	while (arg) {
-		string_vector_push_back(&command_args, (char*)arg);
-		arg = va_arg(args, const char *);
-	}
-
-	bool ret = os_exec(&command_args, NULL, cwd);
-	utils_vector_destroy(&command_args);
-	return ret;
-}
-
 static bool plan_add_tool_to_list(plan_t *plan, package_t *tool, utils_vector_t *list) {
 	(void)plan;
 	if (tool->type != PACKAGE_TOOL) return true;
@@ -433,9 +420,27 @@ error:
 	return false;
 }
 
+bool plan_enter_container(plan_t *plan, utils_vector_t *args) {
+	if (!plan->config->container) return true;
+	if (!strcmp(plan->config->container, "proot")) {
+		char binding[PATH_MAX];
+		snprintf(binding, sizeof(binding), "%s:%s", plan->config->tool_dir, config_get_effective_tool_dir(plan->config));
+		if (!string_vector_push_back(args, xstrdup("proot"))) return false;
+		if (!string_vector_push_back(args, xstrdup("-b"))) return false;
+		if (!string_vector_push_back(args, xstrdup(binding))) return false;
+		return true;
+	} else {
+		error("unknown container '%s'", plan->config->container);
+		return false;
+	}
+	return false;
+}
+
 static bool plan_exec_command(plan_t *plan, const char *default_cwd, utils_vector_t *tools, command_t *command, plan_get_var_t get_var, void *data) {
 	utils_vector_t args;
 	string_vector_init(&args);
+	if (!plan_enter_container(plan, &args)) goto free_args;
+
 	utils_vector_typed_foreach (const char *, arg, &command->args) {
 		char *value = plan_expand_string(plan, *arg, get_var, data);
 		if (!value) goto free_args;
@@ -518,8 +523,8 @@ static bool plan_fetch_source(plan_t *plan, source_t *source) {
 
 		if (!os_mkdir_parents(source_dir) ||
 				// we use -b to avoid the warnings
-				!simple_exec(source_dir, "git", "init", "-b", "master", NULL) ||
-				(!simple_exec(source_dir, "git", "remote", "add", "origin", git, NULL) && !simple_exec(source_dir, "git", "remote", "set-url", "origin", git, NULL))) {
+				!os_simple_exec(source_dir, "git", "init", "-b", "master", NULL) ||
+				(!os_simple_exec(source_dir, "git", "remote", "add", "origin", git, NULL) && !os_simple_exec(source_dir, "git", "remote", "set-url", "origin", git, NULL))) {
 			free(git);
 			return false;
 		}
@@ -534,13 +539,13 @@ static bool plan_fetch_source(plan_t *plan, source_t *source) {
 			assert(source->commit);
 			snprintf(ref, sizeof(ref), "%s", source->commit);
 		}
-		if (!simple_exec(source_dir, "git", "fetch", "--depth=1", "origin", ref, NULL)) return false;
+		if (!os_simple_exec(source_dir, "git", "fetch", "--depth=1", "origin", ref, NULL)) return false;
 		break;
 	case SOURCE_TAR:;
 		char *tar = plan_expand_source_string(plan, source->tar, source);
 		if (!tar) return false;
 		if (!os_mkdir_parents(source_dir) ||
-				!simple_exec(plan->config->source_dir, "curl", "-L",  "-o", get_basename(tar), tar, NULL)) {
+				!os_simple_exec(plan->config->source_dir, "curl", "-L",  "-o", get_basename(tar), tar, NULL)) {
 			free(tar);
 			return false;
 		}
@@ -560,11 +565,11 @@ static bool plan_checkout_source(plan_t *plan, source_t *source) {
 	case SOURCE_GIT:
 		if (source->tag) {
 			char *tag = plan_expand_source_string(plan, source->tag, source);
-			bool status = simple_exec(source_dir, "git", "checkout", "--detach", tag, NULL);
+			bool status = os_simple_exec(source_dir, "git", "checkout", "--detach", tag, NULL);
 			free(tag);
 			if (!status) return false;
 		} else {
-			if (!simple_exec(source_dir, "git", "checkout", "--detach", source->commit, NULL)) return false;
+			if (!os_simple_exec(source_dir, "git", "checkout", "--detach", source->commit, NULL)) return false;
 		}
 		break;
 	case SOURCE_TAR:;
@@ -586,7 +591,7 @@ static bool plan_checkout_source(plan_t *plan, source_t *source) {
 				return false;
 			}
 
-			if (!simple_exec(tmp_dir, "tar", "xf", tar_path, subdir, NULL)) {
+			if (!os_simple_exec(tmp_dir, "tar", "xf", tar_path, subdir, NULL)) {
 				free(subdir);
 				os_remove(tmp_dir);
 				return false;
@@ -611,7 +616,7 @@ static bool plan_checkout_source(plan_t *plan, source_t *source) {
 			}
 			os_remove(tmp_dir);
 		} else {
-			if (!simple_exec(source_dir, "tar", "xf", tar_path, NULL)) return false;
+			if (!os_simple_exec(source_dir, "tar", "xf", tar_path, NULL)) return false;
 		}
 		break;
 	}
@@ -648,7 +653,7 @@ static const char *plan_get_package_var(plan_t *plan, const char *name, void *da
 		if (!strcmp(name, "destdir")) return plan->config->sysroot;
 		break;
 	case PACKAGE_TOOL:
-		if (!strcmp(name, "prefix")) return config_get_package_tool_dir(plan->config, package, buf, buf_size);
+		if (!strcmp(name, "prefix")) return config_get_package_effective_tool_dir(plan->config, package, buf, buf_size);
 		if (!strcmp(name, "destdir")) return "";
 		break;
 	}
@@ -726,7 +731,7 @@ static bool plan_package_package_tool(plan_t *plan, package_t *package) {
 	char package_buf[PATH_MAX];
 	const char *package_path = plan_get_package_package_path(plan, package, package_buf, sizeof(package_buf));
 
-	return simple_exec(plan->config->tool_dir, "tar", "cf", package_path, package->name, NULL);
+	return os_simple_exec(plan->config->tool_dir, "tar", "cf", package_path, package->name, NULL);
 }
 
 static bool plan_package_package(plan_t *plan, package_t *package) {
