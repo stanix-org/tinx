@@ -130,6 +130,7 @@ static parser_table_t site_desc_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("name",            offsetof(site_t, name)),
 	PARSER_FIELD_STRING("description",     offsetof(site_t, description)),
 	PARSER_FIELD_STRING("package_manager", offsetof(site_t, package_manager)),
+	PARSER_FIELD_STRING("artifact_url",    offsetof(site_t, artifact_url)),
 	PARSER_FIELD_ARRAY("options",          offsetof(site_t, options),      PARSER_TABLE(&option_def_table)),
 	PARSER_FIELD_ARRAY("repositories",     offsetof(site_t, repositories), PARSER_TABLE(&repository_table)),
 	PARSER_FIELD_TABLE("author",           offsetof(site_t, author),       &author_table),

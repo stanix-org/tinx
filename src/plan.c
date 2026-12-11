@@ -207,6 +207,19 @@ static int plan_add_package_package(plan_t *plan, package_t *package, int force)
 	return plan_add_action(plan, ACTION_PACKAGE, package->name, package);
 }
 
+static int plan_add_pull_package(plan_t *plan, package_t *package, int force) {
+	if (plan_has_action(plan, ACTION_PULL, package)) return 0;
+	if (plan_has_action(plan, ACTION_INSTALL, package)) return 0;
+	if (!plan_force(ACTION_PULL, force) && plan_is_package_installed(plan, package)) return 0;
+
+	if (package->type == PACKAGE_HOST) {
+		warning("pulling host packages is currently not supported");
+		return 0;
+	}
+
+	return plan_add_action(plan, ACTION_PULL, package->name, package);
+}
+
 int plan_add_package(plan_t *plan, package_t *package, int action, int force) {
 	switch (action) {
 	case ACTION_CONFIGURE:
@@ -217,6 +230,8 @@ int plan_add_package(plan_t *plan, package_t *package, int action, int force) {
 		return plan_add_install_package(plan, package, force);
 	case ACTION_PACKAGE:
 		return plan_add_package_package(plan, package, force);
+	case ACTION_PULL:
+		return plan_add_pull_package(plan, package, force);
 	default:
 		return 0;
 	}
@@ -240,6 +255,8 @@ static const char *action_to_string(int action) {
 		return "install";
 	case ACTION_PACKAGE:
 		return "package";
+	case ACTION_PULL:
+		return "pull";
 	default:
 		return "unknown";
 	}
@@ -746,6 +763,28 @@ static bool plan_package_package(plan_t *plan, package_t *package) {
 	}
 }
 
+static bool plan_pull_package_tool(plan_t *plan, package_t *package) {
+	const char *artifact_url = config_get_artifact_url(plan->config);
+	if (!artifact_url) {
+		error("no artifact url specified");
+		return false;
+	}
+	error("TODO : pull tool");
+	return false;
+}
+
+static bool plan_pull_package(plan_t *plan, package_t *package) {
+	switch (package->type) {
+	case PACKAGE_HOST:
+		warning("pulling host packages is currently unsupported");
+		return true;
+	case PACKAGE_TOOL:
+		return plan_pull_package_tool(plan, package);
+	default:
+		return true;
+	}
+}
+
 static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t index, size_t total) {
 	fprintf(stderr, "[%zu/%zu] %s %s\n", index + 1, total, action_to_string(plan_action->action), plan_action->subject);
 
@@ -764,6 +803,8 @@ static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t
 		return plan_install_package(plan, plan_action->data);
 	case ACTION_PACKAGE:
 		return plan_package_package(plan, plan_action->data);
+	case ACTION_PULL:
+		return plan_pull_package(plan, plan_action->data);
 	default:
 		fprintf(stderr, "TODO : %s\n", action_to_string(plan_action->action));
 		return true;

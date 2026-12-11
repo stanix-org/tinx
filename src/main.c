@@ -3,11 +3,12 @@
 
 void help(void) {
 	puts("usage : tinx [OPTIONS] COMMAND [ARGS]");
-	puts("-C dir        : specify the build directory");
-	puts("--reinit      : reinitalize a build directory");
-	puts("--repository  : specify a repository");
-	puts("--container   : specify a container (proot or none)");
-	puts("--parallelism : number of parallel processes to run (0 for the number of cpus)");
+	puts("-C dir         : specify the build directory");
+	puts("--reinit       : reinitalize a build directory");
+	puts("--repository   : specify a repository");
+	puts("--artifact-url URL to pull build artifacts from");
+	puts("--container    : specify a container (proot or none)");
+	puts("--parallelism  : number of parallel processes to run (0 for the number of cpus)");
 	puts("init SITE [SITE-OPTIONS] : initalize a build directory");
 	error("--refetch               : force a refetch");
 	error("--recheckout            : force a recheckout");
@@ -94,6 +95,7 @@ int main(int argc, char **argv) {
 	int reinit = 0;
 	int i = 1;
 	const char *repository = NULL;
+	const char *artifact_url = NULL;
 	const char *container = NULL;
 	long parallelism = -1;
 	int force = 0;
@@ -113,6 +115,14 @@ int main(int argc, char **argv) {
 				return 1;
 			}
 			repository = argv[i];
+			i++;
+		} else if (!strcmp(argv[i], "--artifact-url")) {
+			i++;
+			if (i >= argc) {
+				error("--artifact-url require an argument");
+				return 1;
+			}
+			artifact_url = argv[i];
 			i++;
 		} else if (!strcmp(argv[i], "--container")) {
 			i++;
@@ -198,6 +208,7 @@ int main(int argc, char **argv) {
 	config_load(config);
 
 	if (repository) config_set_repository(config, repository);
+	if (artifact_url) config_set_artifact_url(config, artifact_url);
 	if (container) config_set_container(config, container);
 	if (parallelism != -1) config->parallelism = parallelism;
 
@@ -221,6 +232,8 @@ int main(int argc, char **argv) {
 		return do_package(config, ACTION_INSTALL, argc - i, &argv[i], force);
 	} else if (!strcmp(command, "package")) {
 		return do_package(config, ACTION_PACKAGE, argc - i, &argv[i], force);
+	} else if (!strcmp(command, "pull")) {
+		return do_package(config, ACTION_PULL, argc - i, &argv[i], force);
 	} else {
 		error("unknown command '%s'", command);
 		return 1;
