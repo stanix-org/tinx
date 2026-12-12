@@ -561,8 +561,10 @@ static bool plan_fetch_source(plan_t *plan, source_t *source) {
 	case SOURCE_TAR:;
 		char *tar = plan_expand_source_string(plan, source->tar, source);
 		if (!tar) return false;
+		char tar_path[PATH_MAX];
+		snprintf(tar_path, sizeof(tar_path), "%s/%s", plan->config->source_dir, get_basename(tar));
 		if (!os_mkdir_parents(source_dir) ||
-				!os_simple_exec(plan->config->source_dir, "curl", "-L",  "-o", get_basename(tar), tar, NULL)) {
+				!download(tar, tar_path)) {
 			free(tar);
 			return false;
 		}
@@ -608,7 +610,7 @@ static bool plan_checkout_source(plan_t *plan, source_t *source) {
 				return false;
 			}
 
-			if (!os_simple_exec(tmp_dir, "tar", "xf", tar_path, subdir, NULL)) {
+			if (!extract(tmp_dir,  tar_path, subdir)) {
 				free(subdir);
 				os_remove(tmp_dir);
 				return false;
@@ -633,7 +635,7 @@ static bool plan_checkout_source(plan_t *plan, source_t *source) {
 			}
 			os_remove(tmp_dir);
 		} else {
-			if (!os_simple_exec(source_dir, "tar", "xf", tar_path, NULL)) return false;
+			if (!extract(source_dir, tar_path, NULL)) return false;
 		}
 		break;
 	}
@@ -764,13 +766,17 @@ static bool plan_package_package(plan_t *plan, package_t *package) {
 }
 
 static bool plan_pull_package_tool(plan_t *plan, package_t *package) {
-	const char *artifact_url = config_get_artifact_url(plan->config);
-	if (!artifact_url) {
-		error("no artifact url specified");
-		return false;
-	}
-	error("TODO : pull tool");
-	return false;
+	char package_path[PATH_MAX];
+	if (!plan_get_package_package_path(plan, package, package_path, sizeof(package_path))) return false;
+
+	const char *package_name = get_basename(package_path);
+
+	if (!os_mkdir_parents(plan->config->tool_dir)) return false;
+
+	if (!artifact_download(plan->config, package_name)) return false;
+	if (!artifact_extract(plan->config, plan->config->tool_dir, package_name, package->name)) return false;
+
+	return true;
 }
 
 static bool plan_pull_package(plan_t *plan, package_t *package) {

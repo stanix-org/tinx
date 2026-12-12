@@ -24,6 +24,7 @@ static parser_table_t config_desc_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("package_dir",      offsetof(config_t, package_dir)),
 	PARSER_FIELD_STRING("container",        offsetof(config_t, container)),
 	PARSER_FIELD_STRING("artifact_url",     offsetof(config_t, artifact_url)),
+	PARSER_FIELD_STRING("artifact_dir",     offsetof(config_t, artifact_dir)),
 	PARSER_FIELD_LONG("parallelism",        offsetof(config_t, parallelism)),
 	PARSER_FIELD_ARRAY("options",           offsetof(config_t, options), PARSER_TABLE(&option_table)),
 );
@@ -139,6 +140,7 @@ void config_write(config_t *config, const char *path) {
 	write_string(file, "package_dir", config->package_dir);
 	write_string(file, "repository", config->repository);
 	write_string(file, "artifact_url", config->artifact_url);
+	write_string(file, "artifact_dir", config->artifact_dir);
 	write_string(file, "container", config->container);
 	
 	if (config->parallelism != 0) {
@@ -285,4 +287,13 @@ const char *config_get_package_dir(config_t *config, package_t *package, char *b
 
 const char *config_get_artifact_url(config_t *config) {
 	return config->artifact_url ? config->artifact_url : config->site->artifact_url;
+}
+
+const char *config_get_artifact_dir(config_t *config, char *buf, size_t buf_size) {
+	if (config->artifact_dir) {
+		return config->artifact_dir;
+	} else {
+		snprintf(buf, buf_size, "%s/artifacts", config->build_dir);
+		return buf;
+	}
 }

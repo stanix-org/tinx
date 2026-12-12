@@ -123,6 +123,7 @@ typedef struct config {
 	char *repository;
 	const char *repository_url;
 	char *artifact_url;
+	char *artifact_dir;
 	char *container;
 	long parallelism;
 } config_t;
@@ -230,6 +231,7 @@ const char *config_get_package_tool_dir(config_t *config, package_t *package, ch
 const char *config_get_package_effective_tool_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
 const char *config_get_package_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
 const char *config_get_artifact_url(config_t *config);
+const char *config_get_artifact_dir(config_t *config, char *buf, size_t buf_size);
 
 plan_t *plan_create(config_t *config);
 int plan_add_action(plan_t *plan, int action, const char *subject, void *data);
@@ -238,6 +240,12 @@ int plan_add_package(plan_t *plan, package_t *package, int action, int force);
 void plan_print(plan_t *plan);
 int plan_execute(plan_t *plan);
 void plan_free(plan_t *plan);
+
+// artifacts management
+bool artifact_download(config_t *config, const char *artifact_name);
+bool artifact_is_cached(config_t *config, const char *artifact_name);
+bool artifact_extract(config_t *config, const char *dir, const char *artifact_name, const char *path);
+bool artifact_clear_cache(config_t *config);
 
 // utilities
 void error(const char *fmt, ...);
@@ -251,6 +259,8 @@ bool file_exist(const char *path);
 const char *get_basename(const char *path);
 const char *get_dirname(char *buf, size_t buf_size, const char *path);
 const char *get_realpath(char *buf, size_t buf_size, const char *path);
+bool download(const char *url, const char *dest);
+bool extract(const char *dir, const char *tar, const char *path);
 void string_vector_init(utils_vector_t *vector);
 bool string_vector_push_back(utils_vector_t *vector, char *str);
 void string_vector_destroy(utils_vector_t *vector);

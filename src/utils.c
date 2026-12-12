@@ -162,6 +162,14 @@ const char *get_realpath(char *buf, size_t buf_size, const char *path) {
 	return buf;
 }
 
+bool download(const char *url, const char *dest) {
+	return os_simple_exec(NULL, "curl", "-L", "--fail-with-body", "-o", dest, url, NULL);
+}
+
+bool extract(const char *dir, const char *tar, const char *path) {
+	return os_simple_exec(dir, "tar", "xf", tar, path, NULL);
+}
+
 void string_vector_init(utils_vector_t *vector) {
 	utils_vector_init(vector, sizeof(char*));
 }
