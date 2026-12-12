@@ -184,7 +184,7 @@ static void site_load_file(site_t *site, const char *path) {
 		if (import_path[0] == '/') {
 			site_load_file(site, import_path);
 		} else {
-			char *dir_end = strrchr(path, '/');
+			const char *dir_end = strrchr(path, '/');
 			if (dir_end) {
 				char full_path[PATH_MAX];
 				snprintf(full_path, sizeof(full_path), "%.*s/%s", (int)(dir_end - path), path, import_path);

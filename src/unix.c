@@ -5,6 +5,7 @@
 #include <string.h>
 #include <errno.h>
 #include <dirent.h>
+#include <stdarg.h>
 
 bool os_touch(const char *path) {
 	FILE *file = fopen(path, "w");
