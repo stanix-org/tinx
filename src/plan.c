@@ -437,26 +437,10 @@ error:
 	return false;
 }
 
-bool plan_enter_container(plan_t *plan, utils_vector_t *args) {
-	if (!plan->config->container) return true;
-	if (!strcmp(plan->config->container, "proot")) {
-		char binding[PATH_MAX];
-		snprintf(binding, sizeof(binding), "%s:%s", plan->config->tool_dir, config_get_effective_tool_dir(plan->config));
-		if (!string_vector_push_back(args, xstrdup("proot"))) return false;
-		if (!string_vector_push_back(args, xstrdup("-b"))) return false;
-		if (!string_vector_push_back(args, xstrdup(binding))) return false;
-		return true;
-	} else {
-		error("unknown container '%s'", plan->config->container);
-		return false;
-	}
-	return false;
-}
-
 static bool plan_exec_command(plan_t *plan, const char *default_cwd, utils_vector_t *tools, command_t *command, plan_get_var_t get_var, void *data) {
 	utils_vector_t args;
 	string_vector_init(&args);
-	if (!plan_enter_container(plan, &args)) goto free_args;
+	if (!container_enter(plan->config->container, plan->config, &args)) goto free_args;
 
 	utils_vector_typed_foreach (const char *, arg, &command->args) {
 		char *value = plan_expand_string(plan, *arg, get_var, data);
@@ -819,6 +803,7 @@ int plan_execute(plan_t *plan) {
 	// make the tools dir from the start as pretty much everything need it
 	// because of the container
 	if (!os_mkdir_parents(plan->config->tool_dir)) return -1;
+	if (!container_init(plan->config->container, plan->config)) return -1;
 	utils_vector_typed_indexed_foreach (plan_action_t, plan_action, i, &plan->actions) {
 		if (!plan_action_execute(plan, plan_action, i, plan->actions.count)) return -1;
 	}

@@ -52,7 +52,7 @@ static int check(config_t *config) {
 
 static int do_plan(plan_t *plan) {
 	plan_print(plan);
-	return plan_execute(plan);
+	return plan_execute(plan) < 0 ? 1 : 0;
 }
 
 static int do_source(config_t *config, int action, int argc, char **argv, int force) {
@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
 	int i = 1;
 	const char *repository = NULL;
 	const char *artifact_url = NULL;
-	const char *container = NULL;
+	container_t *container = NULL;
 	long parallelism = -1;
 	int force = 0;
 	while (i < argc) {
@@ -130,7 +130,11 @@ int main(int argc, char **argv) {
 				error("--container require an argument");
 				return 1;
 			}
-			container = argv[i];
+			container = container_get(argv[i]);
+			if (!container) {
+				error("invalid container '%s'", argv[i]);
+				return 1;
+			}
 			i++;
 		} else if (!strcmp(argv[i], "--parallelism")) {
 			i++;

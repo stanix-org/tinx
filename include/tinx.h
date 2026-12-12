@@ -7,6 +7,7 @@
 
 typedef struct source source_t;
 typedef struct package package_t;
+typedef struct container container_t;
 
 typedef struct author {
 	char *name;
@@ -124,9 +125,16 @@ typedef struct config {
 	const char *repository_url;
 	char *artifact_url;
 	char *artifact_dir;
-	char *container;
+	char *container_name;
+	container_t *container;
 	long parallelism;
 } config_t;
+
+struct container {
+	const char *name;
+	bool (*init)(config_t *config);
+	bool (*enter)(config_t *config, utils_vector_t *args);
+};
 
 typedef struct plan_var {
 	char *name;
@@ -220,7 +228,7 @@ void config_set_tool_dir(config_t *config, const char *tool_dir);
 void config_set_sysroot(config_t *config, const char *sysroot);
 void config_set_repository(config_t *config, const char *repository);
 void config_set_artifact_url(config_t *config, const char *artifact_url);
-void config_set_container(config_t *config, const char *container);
+void config_set_container(config_t *config, container_t *container);
 void config_set_option(config_t *config, const char *name, const char *value);
 void config_write(config_t *config, const char *path);
 void config_free(config_t *config);
@@ -232,6 +240,11 @@ const char *config_get_package_effective_tool_dir(config_t *config, package_t *p
 const char *config_get_package_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
 const char *config_get_artifact_url(config_t *config);
 const char *config_get_artifact_dir(config_t *config, char *buf, size_t buf_size);
+const char *config_get_container_name(config_t *config);
+
+container_t *container_get(const char *name);
+bool container_init(container_t *container, config_t *config);
+bool container_enter(container_t *container, config_t *config, utils_vector_t *args);
 
 plan_t *plan_create(config_t *config);
 int plan_add_action(plan_t *plan, int action, const char *subject, void *data);
