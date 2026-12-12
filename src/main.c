@@ -213,6 +213,11 @@ int main(int argc, char **argv) {
 	if (container) config_set_container(config, container);
 	if (parallelism != -1) config->parallelism = parallelism;
 
+	if (!config->container) {
+		warning("not using a container, pulling build tools won't work");
+		warning("to use a container use 'tinx --reinit --container proot init'");
+	}
+
 	if (!strcmp(command, "init")) {
 		return init(config);
 	} else if (!strcmp(command, "check")) {
