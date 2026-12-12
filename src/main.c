@@ -52,8 +52,7 @@ static int check(config_t *config) {
 
 static int do_plan(plan_t *plan) {
 	plan_print(plan);
-	plan_execute(plan);
-	return 0;
+	return plan_execute(plan);
 }
 
 static int do_source(config_t *config, int action, int argc, char **argv, int force) {
