@@ -771,8 +771,6 @@ static bool plan_pull_package_tool(plan_t *plan, package_t *package) {
 
 	const char *package_name = get_basename(package_path);
 
-	if (!os_mkdir_parents(plan->config->tool_dir)) return false;
-
 	if (!artifact_download(plan->config, package_name)) return false;
 	if (!artifact_extract(plan->config, plan->config->tool_dir, package_name, package->name)) return false;
 
@@ -818,6 +816,9 @@ static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t
 }
 
 int plan_execute(plan_t *plan) {
+	// make the tools dir from the start as pretty much everything need it
+	// because of the container
+	if (!os_mkdir_parents(plan->config->tool_dir)) return -1;
 	utils_vector_typed_indexed_foreach (plan_action_t, plan_action, i, &plan->actions) {
 		if (!plan_action_execute(plan, plan_action, i, plan->actions.count)) return -1;
 	}
