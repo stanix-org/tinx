@@ -26,6 +26,7 @@ void help(void) {
 	puts("build PACKAGE...         : build packages");
 	puts("install PACKAGE...       : install packages");
 	puts("package PACKAGE...       : pack packages");
+	puts("gc                       : clear caches and temporary files");
 }
 
 static int init(config_t *config) {
@@ -234,6 +235,8 @@ int main(int argc, char **argv) {
 		return do_package(config, ACTION_PACKAGE, argc - i, &argv[i], force);
 	} else if (!strcmp(command, "pull")) {
 		return do_package(config, ACTION_PULL, argc - i, &argv[i], force);
+	} else if (!strcmp(command, "gc")) {
+		return artifact_clear_cache(config);
 	} else {
 		error("unknown command '%s'", command);
 		return 1;
