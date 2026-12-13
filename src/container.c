@@ -13,10 +13,22 @@ static bool container_proot_enter(config_t *config, utils_vector_t *args) {
 	return true;
 }
 
+static bool container_root_init(config_t *config) {
+	if (!os_mkdir_parents(config_get_container_dir(config))) return false;
+
+	const char *effective_tool_dir = config_get_effective_tool_dir(config);
+	const char *real_tool_dir = config->tool_dir;
+	if (file_exist(effective_tool_dir)) {
+		if (!os_remove(effective_tool_dir)) return false;
+	}
+	return os_symlink(real_tool_dir, effective_tool_dir);
+}
+
 static container_t containers[] = {
-	CONTAINER("none",  NULL, NULL),
+	CONTAINER("none",  NULL,                  NULL),
 	CONTAINER("proot", NULL, container_proot_enter),
-	CONTAINER(NULL,    NULL, NULL),
+	CONTAINER("root",  container_root_init,   NULL),
+	CONTAINER(NULL,    NULL,                  NULL),
 };
 
 container_t *container_get(const char *name) {

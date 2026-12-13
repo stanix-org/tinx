@@ -7,7 +7,7 @@ void help(void) {
 	puts("--reinit       : reinitalize a build directory");
 	puts("--repository   : specify a repository");
 	puts("--artifact-url URL to pull build artifacts from");
-	puts("--container    : specify a container (proot or none)");
+	puts("--container    : specify a container (proot, root or none)");
 	puts("--parallelism  : number of parallel processes to run (0 for the number of cpus)");
 	puts("--refetch               : force a refetch");
 	puts("--recheckout            : force a recheckout");

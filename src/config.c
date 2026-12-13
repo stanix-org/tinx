@@ -2,7 +2,8 @@
 #include <limits.h>
 #include <tinx.h>
 
-#define CONTAINER_TOOL_DIR "/var/lib/tinx/tools"
+#define CONTAINER_DIR      "/var/lib/tinx"
+#define CONTAINER_TOOL_DIR CONTAINER_DIR"/tools"
 
 static parser_table_t option_table = PARSER_DEFINE_TABLE(
 	NULL,
@@ -253,8 +254,12 @@ void config_set_option(config_t *config, const char *name, const char *value) {
 	utils_vector_push_back(&config->options, &option);
 }
 
+const char *config_get_container_dir(config_t *config) {
+	return !strcmp(config->container->name, "none") ? NULL : CONTAINER_DIR;
+}
+
 const char *config_get_effective_tool_dir(config_t *config) {
-	return config->container ? CONTAINER_TOOL_DIR : config->tool_dir;
+	return !strcmp(config->container->name, "none") ? config->tool_dir : CONTAINER_TOOL_DIR;
 }
 
 const char *config_get_source_dir(config_t *config, source_t *source, char *buf, size_t buf_size) {
