@@ -50,38 +50,42 @@ static int check(config_t *config) {
 	return ret;
 }
 
-static int do_plan(plan_t *plan) {
+static int do_plan(target_list_t *list) {
+	plan_t *plan = plan_create(list);
+	if (!plan) return 1;
 	plan_print(plan);
-	return plan_execute(plan) < 0 ? 1 : 0;
+	int ret = plan_execute(plan) ? 0 : 1;
+	plan_free(plan);
+	return ret;
 }
 
 static int do_source(config_t *config, int action, int argc, char **argv, int force) {
-	plan_t *plan = plan_create(config);
+	target_list_t *list = target_list_new(config);
 	for (int i = 0; i < argc; i++) {
 		source_t *source = site_get_source(config->site, argv[i]);
 		if (!source) {
 			error("unknown source '%s'", argv[i]);
 			return 1;
 		}
-		if (plan_add_source(plan, source, action, force) < 0) return 1;
+		if (!target_list_add_source(list, source, action, force)) return 1;
 	}
-	int ret = do_plan(plan);
-	plan_free(plan);
+	int ret = do_plan(list);
+	target_list_free(list);
 	return ret;
 }
 
 static int do_package(config_t *config, int action, int argc, char **argv, int force) {
-	plan_t *plan = plan_create(config);
+	target_list_t *list = target_list_new(config);
 	for (int i = 0; i < argc; i++) {
 		package_t *package = site_get_package(config->site, argv[i]);
 		if (!package) {
 			error("unknown package '%s'", argv[i]);
 			return 1;
 		}
-		if (plan_add_package(plan, package, action, force) < 0) return 1;
+		if (!target_list_add_package(list, package, action, force)) return 1;
 	}
-	int ret = do_plan(plan);
-	plan_free(plan);
+	int ret = do_plan(list);
+	target_list_free(list);
 	return ret;
 }
 

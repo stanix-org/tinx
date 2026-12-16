@@ -137,6 +137,23 @@ struct container {
 	bool (*enter)(config_t *config, utils_vector_t *args);
 };
 
+typedef struct target {
+	void *data;
+	int action;
+	int force;
+} target_t;
+
+typedef struct target_list {
+	utils_vector_t targets;
+	config_t *config;
+} target_list_t;
+
+target_list_t *target_list_new(config_t *config);
+void target_list_free(target_list_t *list);
+bool target_list_add(target_list_t *list, void *data, int action, int force);
+bool target_list_add_package(target_list_t *list, package_t *package, int action, int force);
+bool target_list_add_source(target_list_t *list, source_t *source, int action, int force);
+
 typedef struct plan_var {
 	char *name;
 	char *value;
@@ -255,12 +272,9 @@ container_t *container_get(const char *name);
 bool container_init(container_t *container, config_t *config);
 bool container_enter(container_t *container, config_t *config, utils_vector_t *args);
 
-plan_t *plan_create(config_t *config);
-int plan_add_action(plan_t *plan, int action, const char *subject, void *data);
-int plan_add_source(plan_t *plan, source_t *source, int action, int force);
-int plan_add_package(plan_t *plan, package_t *package, int action, int force);
+plan_t *plan_create(target_list_t *target_list);
 void plan_print(plan_t *plan);
-int plan_execute(plan_t *plan);
+bool plan_execute(plan_t *plan);
 void plan_free(plan_t *plan);
 
 // artifacts management
