@@ -1,13 +1,13 @@
 #!/bin/sh
 
-# tinx boostrap script
+# tinx bootstrap script
 
-tinx_boostrap_project () {
+tinx_bootstrap_project () {
 	PROJECT="$1"
 	GIT="$2"
 	COMMIT="$3"
-	PROJECT_SOURCE_DIR="$BOOSTRAP_DIR/$PROJECT"
-	PROJECT_BUILD_DIR="$BOOSTRAP_DIR/build-$PROJECT"
+	PROJECT_SOURCE_DIR="$BOOTSTRAP_DIR/$PROJECT"
+	PROJECT_BUILD_DIR="$BOOTSTRAP_DIR/build-$PROJECT"
 	
 	test -f "$PROJECT_BUILD_DIR/.tinx-bootstrapped-$COMMIT" && return 0
 
@@ -27,17 +27,17 @@ tinx_boostrap_project () {
 	git -C "$PROJECT_SOURCE_DIR" checkout "$COMMIT"
 
 	mkdir -p "$PROJECT_BUILD_DIR"
-	(cd "$PROJECT_BUILD_DIR" && "$PROJECT_SOURCE_DIR/configure" --prefix="$BOOSTRAP_ENV")
+	(cd "$PROJECT_BUILD_DIR" && "$PROJECT_SOURCE_DIR/configure" --prefix="$BOOTSTRAP_ENV")
 	make -C "$PROJECT_BUILD_DIR"
 	make -C "$PROJECT_BUILD_DIR" install
 
 	touch "$PROJECT_BUILD_DIR/.tinx-bootstrapped-$COMMIT"
 }
 
-tinx_boostrap () {
-	tinx_boostrap_project "libutils" "https://github.com/stanix-org/libutils" "d718745faaa78704e57ba7775420cc04c34b515a"
-	tinx_boostrap_project "libtoml" "https://github.com/stanix-org/libtoml" "754a07da2a3dae81af73509083c1a0230f039bba"
-	tinx_boostrap_project "tinx" "https://github.com/stanix-org/tinx" "15df072699e34de7efd920db31aa4ee12aa35195"
+tinx_bootstrap () {
+	tinx_bootstrap_project "libutils" "https://github.com/stanix-org/libutils" "d718745faaa78704e57ba7775420cc04c34b515a"
+	tinx_bootstrap_project "libtoml" "https://github.com/stanix-org/libtoml" "754a07da2a3dae81af73509083c1a0230f039bba"
+	tinx_bootstrap_project "tinx" "https://github.com/stanix-org/tinx" "23c1ef8cca25ecb12d20cd5b1f99dd41dd697426"
 }
 
 BUILD_DIR="$PWD"
@@ -66,17 +66,17 @@ if test "$NEXT_IS_BUILD" = "yes" ; then
 	exit 1
 fi
 
-BOOSTRAP_DIR="$BUILD_DIR/boostrap"
-BOOSTRAP_ENV="$BOOSTRAP_DIR/env"
+BOOTSTRAP_DIR="$BUILD_DIR/bootstrap"
+BOOTSTRAP_ENV="$BOOTSTRAP_DIR/env"
 set -e
 
-mkdir -p "$BOOSTRAP_ENV/lib" "$BOOSTRAP_ENV/bin" "$BOOSTRAP_ENV/include"
-export PATH="$BOOSTRAP_ENV/bin:$PATH"
-export LD_LIBRARY_PATH="$BOOSTRAP_ENV/lib:$LD_LIBRARY_PATH"
-export LIBRARY_PATH="$BOOSTRAP_ENV/lib:$LIBRARY_PATH"
-export CPATH="$BOOSTRAP_ENV/include:$CPATH"
+mkdir -p "$BOOTSTRAP_ENV/lib" "$BOOTSTRAP_ENV/bin" "$BOOTSTRAP_ENV/include"
+export PATH="$BOOTSTRAP_ENV/bin:$PATH"
+export LD_LIBRARY_PATH="$BOOTSTRAP_ENV/lib:$LD_LIBRARY_PATH"
+export LIBRARY_PATH="$BOOTSTRAP_ENV/lib:$LIBRARY_PATH"
+export CPATH="$BOOTSTRAP_ENV/include:$CPATH"
 
-tinx_boostrap
+tinx_bootstrap
 
 # passthrough the arguments to the real tinx binary
 tinx "$@"
