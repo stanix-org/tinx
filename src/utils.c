@@ -166,6 +166,11 @@ bool download(const char *url, const char *dest) {
 	return os_simple_exec(NULL, "curl", "-L", "--fail-with-body", "-o", dest, url, NULL);
 }
 
+bool can_download(const char *url) {
+	// TODO : use HEAD instead ??
+	return os_simple_exec(NULL, "curl", "-Lf", "-r", "0-0", "--silent", "-o", "/dev/null", url, NULL);
+}
+
 bool extract(const char *dir, const char *tar, const char *path) {
 	return os_simple_exec(dir, "tar", "xf", tar, path, NULL);
 }

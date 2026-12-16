@@ -71,14 +71,11 @@ struct package {
 #define ACTION_CHECKOUT   2
 #define ACTION_PATCH      3
 #define ACTION_PREPARE    4
-#define ACTION_CLEAN      5
 
 #define ACTION_CONFIGURE   6
 #define ACTION_BUILD       7
 #define ACTION_INSTALL     8
 #define ACTION_PACKAGE     9
-#define ACTION_REMOVE      10
-#define ACTION_CLEAN_BUILD 11
 #define ACTION_PULL        12
 
 #define ACTION_RUN         13
@@ -280,6 +277,7 @@ void plan_free(plan_t *plan);
 // artifacts management
 bool artifact_download(config_t *config, const char *artifact_name);
 bool artifact_is_cached(config_t *config, const char *artifact_name);
+bool artifact_is_available(config_t *config, const char *artifact_name);
 bool artifact_extract(config_t *config, const char *dir, const char *artifact_name, const char *path);
 bool artifact_clear_cache(config_t *config);
 
@@ -296,6 +294,7 @@ const char *get_basename(const char *path);
 const char *get_dirname(char *buf, size_t buf_size, const char *path);
 const char *get_realpath(char *buf, size_t buf_size, const char *path);
 bool download(const char *url, const char *dest);
+bool can_download(const char *url);
 bool extract(const char *dir, const char *tar, const char *path);
 void string_vector_init(utils_vector_t *vector);
 bool string_vector_push_back(utils_vector_t *vector, char *str);

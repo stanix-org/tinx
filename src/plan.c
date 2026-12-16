@@ -7,6 +7,7 @@
 // TODO : circular dependency detection
 
 static bool plan_add_install_package(plan_t *plan, package_t *package, int force);
+static bool plan_add_pull_package(plan_t *plan, package_t *package, int force);
 
 static bool plan_add_action(plan_t *plan, int action, const char *subject, void *data) {
 	plan_action_t plan_action = {
@@ -162,11 +163,33 @@ static bool plan_is_package_installed(plan_t *plan, package_t *package) {
 	return false;
 }
 
+static bool plan_is_package_pullable(plan_t *plan, package_t *package) {
+	switch (package->type) {
+	case PACKAGE_HOST:
+		// TODO : check package manager ?
+		return false;
+	case PACKAGE_TOOL:;
+		char package_path[PATH_MAX];
+		if (!plan_get_package_package_path(plan, package, package_path, sizeof(package_path))) return false;
+
+		const char *package_name = get_basename(package_path);
+		return artifact_is_available(plan->config, package_name);
+	default:
+		return false;
+	}
+}
+
 static bool plan_add_install_package(plan_t *plan, package_t *package, int force) {
-	if (plan_has_action(plan, ACTION_INSTALL, package)) return true;
+	if (plan_has_action(plan, ACTION_INSTALL, package) || plan_has_action(plan, ACTION_PULL, package)) return true;
 	if (!plan_install_package_dependencies(plan, package)) return false;
-	if (!plan_install_package_build_dependencies(plan, package)) return false;
 	if (!plan_force(ACTION_INSTALL, force) && plan_is_package_installed(plan, package)) return true;
+
+	// TODO : do not autopull if requested in target list
+	if (plan->config->auto_pull && plan_is_package_pullable(plan, package) && !plan_force(ACTION_BUILD, force)) {
+		return plan_add_pull_package(plan, package, force);
+	}
+
+	if (!plan_install_package_build_dependencies(plan, package)) return false;
 	if (!plan_add_build_package(plan, package, force)) return false;
 	if (package->install.count == 0) return true;
 	return plan_add_action(plan, ACTION_INSTALL, package->name, package);
