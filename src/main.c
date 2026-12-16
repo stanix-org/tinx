@@ -3,6 +3,7 @@
 
 void help(void) {
 	puts("usage : tinx [OPTIONS] COMMAND [ARGS]");
+	puts("options :");
 	puts("-C dir         : specify the build directory");
 	puts("--reinit       : reinitalize a build directory");
 	puts("--repository   : specify a repository");
@@ -16,6 +17,8 @@ void help(void) {
 	puts("--rebuild               : force a rebuild");
 	puts("--reinstall             : force a reinstall");
 	puts("--repackage             : force a repackage");
+	puts("--dry-run               : print the plan without executing it");
+	puts("commands:");
 	puts("init SITE [SITE-OPTIONS] : initalize a build directory");
 	puts("check                    : check if the build directory and site are valid");
 	puts("fetch   SOURCE...        : fetch sources");
@@ -50,16 +53,19 @@ static int check(config_t *config) {
 	return ret;
 }
 
-static int do_plan(target_list_t *list) {
+static int do_plan(target_list_t *list, bool dry_run) {
 	plan_t *plan = plan_create(list);
 	if (!plan) return 1;
 	plan_print(plan);
-	int ret = plan_execute(plan) ? 0 : 1;
+	int ret = 0;
+	if (!dry_run) {
+		if (!plan_execute(plan)) ret = 1;
+	}
 	plan_free(plan);
 	return ret;
 }
 
-static int do_source(config_t *config, int action, int argc, char **argv, int force) {
+static int do_source(config_t *config, int action, int argc, char **argv, int force, bool dry_run) {
 	target_list_t *list = target_list_new(config);
 	for (int i = 0; i < argc; i++) {
 		source_t *source = site_get_source(config->site, argv[i]);
@@ -69,12 +75,12 @@ static int do_source(config_t *config, int action, int argc, char **argv, int fo
 		}
 		if (!target_list_add_source(list, source, action, force)) return 1;
 	}
-	int ret = do_plan(list);
+	int ret = do_plan(list, dry_run);
 	target_list_free(list);
 	return ret;
 }
 
-static int do_package(config_t *config, int action, int argc, char **argv, int force) {
+static int do_package(config_t *config, int action, int argc, char **argv, int force, bool dry_run) {
 	target_list_t *list = target_list_new(config);
 	for (int i = 0; i < argc; i++) {
 		package_t *package = site_get_package(config->site, argv[i]);
@@ -84,7 +90,7 @@ static int do_package(config_t *config, int action, int argc, char **argv, int f
 		}
 		if (!target_list_add_package(list, package, action, force)) return 1;
 	}
-	int ret = do_plan(list);
+	int ret = do_plan(list, dry_run);
 	target_list_free(list);
 	return ret;
 }
@@ -103,6 +109,7 @@ int main(int argc, char **argv) {
 	container_t *container = NULL;
 	long parallelism = -1;
 	int force = 0;
+	bool dry_run = false;
 	while (i < argc) {
 		if (!strcmp(argv[i], "-C")) {
 			i++;
@@ -177,6 +184,9 @@ int main(int argc, char **argv) {
 		} else if (!strcmp(argv[i], "--repackage")) {
 			raise_force(ACTION_PACKAGE, &force);	
 			i++;
+		} else if (!strcmp(argv[i], "--dry-run")) {
+			dry_run = true;
+			i++;
 		} else {
 			break;
 		}
@@ -230,23 +240,23 @@ int main(int argc, char **argv) {
 	} else if (!strcmp(command, "check")) {
 		return check(config);
 	} else if (!strcmp(command, "fetch")) {
-		return do_source(config, ACTION_FETCH, argc - i, &argv[i], force);
+		return do_source(config, ACTION_FETCH, argc - i, &argv[i], force, dry_run);
 	} else if (!strcmp(command, "checkout")) {
-		return do_source(config, ACTION_CHECKOUT, argc - i, &argv[i], force);
+		return do_source(config, ACTION_CHECKOUT, argc - i, &argv[i], force, dry_run);
 	} else if (!strcmp(command, "patch")) {
-		return do_source(config, ACTION_PATCH, argc - i, &argv[i], force);
+		return do_source(config, ACTION_PATCH, argc - i, &argv[i], force, dry_run);
 	} else if (!strcmp(command, "prepare")) {
-		return do_source(config, ACTION_PREPARE, argc - i, &argv[i], force);
+		return do_source(config, ACTION_PREPARE, argc - i, &argv[i], force, dry_run);
 	} else if (!strcmp(command, "configure")) {
-		return do_package(config, ACTION_CONFIGURE, argc - i, &argv[i], force);
+		return do_package(config, ACTION_CONFIGURE, argc - i, &argv[i], force, dry_run);
 	} else if (!strcmp(command, "build")) {
-		return do_package(config, ACTION_BUILD, argc - i, &argv[i], force);
+		return do_package(config, ACTION_BUILD, argc - i, &argv[i], force, dry_run);
 	} else if (!strcmp(command, "install")) {
-		return do_package(config, ACTION_INSTALL, argc - i, &argv[i], force);
+		return do_package(config, ACTION_INSTALL, argc - i, &argv[i], force, dry_run);
 	} else if (!strcmp(command, "package")) {
-		return do_package(config, ACTION_PACKAGE, argc - i, &argv[i], force);
+		return do_package(config, ACTION_PACKAGE, argc - i, &argv[i], force, dry_run);
 	} else if (!strcmp(command, "pull")) {
-		return do_package(config, ACTION_PULL, argc - i, &argv[i], force);
+		return do_package(config, ACTION_PULL, argc - i, &argv[i], force, dry_run);
 	} else if (!strcmp(command, "gc")) {
 		return artifact_clear_cache(config);
 	} else {
