@@ -128,6 +128,7 @@ typedef struct config {
 	char *container_name;
 	container_t *container;
 	long parallelism;
+	bool auto_pull;
 } config_t;
 
 struct container {
@@ -169,6 +170,7 @@ struct parser_type {
 #define PARSER_TYPE_ARRAY  2
 #define PARSER_TYPE_TABLE  3
 #define PARSER_TYPE_LONG   4
+#define PARSER_TYPE_BOOL   5
 
 #define PARSER_STRING() { \
 	.type = PARSER_TYPE_STRING, \
@@ -178,6 +180,7 @@ struct parser_type {
 	.type = PARSER_TYPE_ARRAY, \
 	.content_type = (parser_type_t[]){__VA_ARGS__}, \
 }
+
 #define PARSER_TABLE(_table) { \
 	.type = PARSER_TYPE_TABLE, \
 	.table = _table, \
@@ -185,6 +188,10 @@ struct parser_type {
 
 #define PARSER_LONG() { \
 	.type = PARSER_TYPE_LONG, \
+}
+
+#define PARSER_BOOL() { \
+	.type = PARSER_TYPE_BOOL, \
 }
 
 struct parser_field {
@@ -198,6 +205,7 @@ struct parser_field {
 #define PARSER_FIELD_ARRAY(name, offset, ...) PARSER_FIELD(name, offset, PARSER_ARRAY(__VA_ARGS__))
 #define PARSER_FIELD_TABLE(name, offset, table) PARSER_FIELD(name, offset, PARSER_TABLE(table))
 #define PARSER_FIELD_LONG(name, offset) PARSER_FIELD(name, offset, PARSER_LONG())
+#define PARSER_FIELD_BOOL(name, offset) PARSER_FIELD(name, offset, PARSER_BOOL())
 
 // an array of strings is a common thing
 #define PARSER_FIELD_STRING_ARRAY(name, offset) PARSER_FIELD_ARRAY(name, offset, PARSER_STRING())

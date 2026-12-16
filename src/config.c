@@ -27,6 +27,7 @@ static parser_table_t config_desc_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("artifact_url",     offsetof(config_t, artifact_url)),
 	PARSER_FIELD_STRING("artifact_dir",     offsetof(config_t, artifact_dir)),
 	PARSER_FIELD_LONG("parallelism",        offsetof(config_t, parallelism)),
+	PARSER_FIELD_BOOL("auto_pull",          offsetof(config_t, auto_pull)),
 	PARSER_FIELD_ARRAY("options",           offsetof(config_t, options), PARSER_TABLE(&option_table)),
 );
 
@@ -134,6 +135,10 @@ static void write_string(FILE *file, const char *name, const char *value) {
 		fprintf(file, "%s = \"%s\"\n", name, value);
 	}
 }
+
+static void write_bool(FILE *file, const char *name, bool value) {
+	fprintf(file, "%s = %s", name, value ? "true" : "false");
+}
 		
 void config_write(config_t *config, const char *path) {
 	FILE *file = xfopen(path, "w");
@@ -152,6 +157,7 @@ void config_write(config_t *config, const char *path) {
 	if (config->parallelism != 0) {
 		fprintf(file, "parallelism = %ld\n", config->parallelism);
 	}
+	write_bool(file, "auto_pull", config->auto_pull);
 	if (config->options.count > 0) {
 		fprintf(file, "options = {\n");
 		utils_vector_typed_foreach (option_t, option, &config->options) {
