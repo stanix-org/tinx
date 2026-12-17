@@ -10,6 +10,7 @@ void help(void) {
 	puts("--artifact-url URL to pull build artifacts from");
 	puts("--container    : specify a container (proot, root or none)");
 	puts("--parallelism  : number of parallel processes to run (0 for the number of cpus)");
+	puts("--auto-pull    : enable automatically pull packages");
 	puts("--refetch               : force a refetch");
 	puts("--recheckout            : force a recheckout");
 	puts("--reprepare             : force a reprepare");
@@ -109,6 +110,7 @@ int main(int argc, char **argv) {
 	container_t *container = NULL;
 	long parallelism = -1;
 	int force = 0;
+	bool auto_pull = false;
 	bool dry_run = false;
 	while (i < argc) {
 		if (!strcmp(argv[i], "-C")) {
@@ -159,6 +161,9 @@ int main(int argc, char **argv) {
 				error("invalid parallelism '%s'", argv[i]);
 				return 1;
 			}
+			i++;
+		} else if (!strcmp(argv[i], "--auto-pull")) {
+			auto_pull = true;
 			i++;
 		} else if (!strcmp(argv[i], "--reinit")) {
 			reinit = 1;
@@ -229,6 +234,7 @@ int main(int argc, char **argv) {
 	if (artifact_url) config_set_artifact_url(config, artifact_url);
 	if (container) config_set_container(config, container);
 	if (parallelism != -1) config->parallelism = parallelism;
+	if (auto_pull) config->auto_pull = auto_pull;
 
 	if (!config->container) {
 		warning("not using a container, pulling build tools won't work");
