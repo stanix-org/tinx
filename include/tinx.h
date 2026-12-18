@@ -256,6 +256,7 @@ void config_write(config_t *config, const char *path);
 void config_free(config_t *config);
 const char *config_get_container_dir(config_t *config);
 const char *config_get_effective_tool_dir(config_t *config);
+const char *config_get_effective_sysroot(config_t *config);
 const char *config_get_source_dir(config_t *config, source_t *source, char *buf, size_t buf_size);
 const char *config_get_package_build_dir(config_t *config, package_t *package, char *buf, size_t buf_size);
 const char *config_get_package_tool_dir(config_t *config, package_t *package, char *buf, size_t buf_size);

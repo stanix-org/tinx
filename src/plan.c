@@ -313,7 +313,7 @@ static const char *plan_get_value(plan_t *plan, const char *name, plan_get_var_t
 	if (option_def) return option_def->default_value;
 
 	if (!strcmp(name, "top")) return plan->config->site_dir;
-	if (!strcmp(name, "sysroot")) return plan->config->sysroot;
+	if (!strcmp(name, "sysroot")) return config_get_effective_sysroot(plan->config);
 
 	return NULL;
 }
@@ -677,7 +677,7 @@ static const char *plan_get_package_var(plan_t *plan, const char *name, void *da
 	
 	switch (package->type) {
 	case PACKAGE_HOST:
-		if (!strcmp(name, "destdir")) return plan->config->sysroot;
+		if (!strcmp(name, "destdir")) return config_get_effective_sysroot(plan->config);
 		break;
 	case PACKAGE_TOOL:
 		if (!strcmp(name, "prefix")) return config_get_package_effective_tool_dir(plan->config, package, buf, buf_size);
@@ -824,9 +824,10 @@ static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t
 }
 
 bool plan_execute(plan_t *plan) {
-	// make the tools dir from the start as pretty much everything need it
+	// make the tools dir and sysroot from the start as pretty much everything need it
 	// because of the container
 	if (!os_mkdir_parents(plan->config->tool_dir)) return false;
+	if (!os_mkdir_parents(plan->config->sysroot)) return false;
 	if (!container_init(plan->config->container, plan->config)) return false;
 	utils_vector_typed_indexed_foreach (plan_action_t, plan_action, i, &plan->actions) {
 		if (!plan_action_execute(plan, plan_action, i, plan->actions.count)) return false;

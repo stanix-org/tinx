@@ -5,11 +5,15 @@
 #define CONTAINER(name, init, enter) {name, init, enter}
 
 static bool container_proot_enter(config_t *config, utils_vector_t *args) {
-	char binding[PATH_MAX];
-	snprintf(binding, sizeof(binding), "%s:%s", config->tool_dir, config_get_effective_tool_dir(config));
+	char tool_binding[PATH_MAX];
+	snprintf(tool_binding, sizeof(tool_binding), "%s:%s", config->tool_dir, config_get_effective_tool_dir(config));
+	char sysroot_binding[PATH_MAX];
+	snprintf(sysroot_binding, sizeof(sysroot_binding), "%s:%s", config->sysroot, config_get_effective_sysroot(config));
 	if (!string_vector_push_back(args, xstrdup("proot"))) return false;
 	if (!string_vector_push_back(args, xstrdup("-b"))) return false;
-	if (!string_vector_push_back(args, xstrdup(binding))) return false;
+	if (!string_vector_push_back(args, xstrdup(tool_binding))) return false;
+	if (!string_vector_push_back(args, xstrdup("-b"))) return false;
+	if (!string_vector_push_back(args, xstrdup(sysroot_binding))) return false;
 	return true;
 }
 
@@ -21,7 +25,15 @@ static bool container_root_init(config_t *config) {
 	if (file_exist(effective_tool_dir)) {
 		if (!os_remove(effective_tool_dir)) return false;
 	}
-	return os_symlink(real_tool_dir, effective_tool_dir);
+	if (!os_symlink(real_tool_dir, effective_tool_dir)) return false;
+	
+	const char *effective_sysroot = config_get_effective_sysroot(config);
+	const char *real_sysroot = config->sysroot;
+	if (file_exist(effective_sysroot)) {
+		if (!os_remove(effective_sysroot)) return false;
+	}
+	if (!os_symlink(real_sysroot, effective_sysroot)) return false;
+	return true;
 }
 
 static container_t containers[] = {

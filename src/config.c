@@ -4,6 +4,7 @@
 
 #define CONTAINER_DIR      "/var/lib/tinx"
 #define CONTAINER_TOOL_DIR CONTAINER_DIR"/tools"
+#define CONTAINER_SYSROOT CONTAINER_DIR"/sysroot"
 
 static parser_table_t option_table = PARSER_DEFINE_TABLE(
 	NULL,
@@ -266,6 +267,10 @@ const char *config_get_container_dir(config_t *config) {
 
 const char *config_get_effective_tool_dir(config_t *config) {
 	return !strcmp(config->container->name, "none") ? config->tool_dir : CONTAINER_TOOL_DIR;
+}
+
+const char *config_get_effective_sysroot(config_t *config) {
+	return !strcmp(config->container->name, "none") ? config->sysroot : CONTAINER_SYSROOT;
 }
 
 const char *config_get_source_dir(config_t *config, source_t *source, char *buf, size_t buf_size) {
