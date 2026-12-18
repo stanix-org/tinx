@@ -27,9 +27,13 @@ tinx_bootstrap_project () {
 	git -C "$PROJECT_SOURCE_DIR" checkout "$COMMIT"
 
 	mkdir -p "$PROJECT_BUILD_DIR"
-	(cd "$PROJECT_BUILD_DIR" && "$PROJECT_SOURCE_DIR/configure" --prefix="$BOOTSTRAP_ENV")
-	make -C "$PROJECT_BUILD_DIR"
-	make -C "$PROJECT_BUILD_DIR" install
+	(
+		export LIBRARY_PATH="$BOOTSTRAP_ENV/lib:$LIBRARY_PATH"
+	export CPATH="$BOOTSTRAP_ENV/include:$CPATH"
+		(cd "$PROJECT_BUILD_DIR" && "$PROJECT_SOURCE_DIR/configure" --prefix="$BOOTSTRAP_ENV")
+		make -C "$PROJECT_BUILD_DIR"
+		make -C "$PROJECT_BUILD_DIR" install
+	)
 
 	touch "$PROJECT_BUILD_DIR/.tinx-bootstrapped-$COMMIT"
 }
@@ -37,7 +41,7 @@ tinx_bootstrap_project () {
 tinx_bootstrap () {
 	tinx_bootstrap_project "libutils" "https://github.com/stanix-org/libutils" "d718745faaa78704e57ba7775420cc04c34b515a"
 	tinx_bootstrap_project "libtoml" "https://github.com/stanix-org/libtoml" "754a07da2a3dae81af73509083c1a0230f039bba"
-	tinx_bootstrap_project "tinx" "https://github.com/stanix-org/tinx" "23c1ef8cca25ecb12d20cd5b1f99dd41dd697426"
+	tinx_bootstrap_project "tinx" "https://github.com/stanix-org/tinx" "8a50cc68f40907016a2bca5479ba73d1c49444cd"
 }
 
 BUILD_DIR="$PWD"
@@ -73,8 +77,6 @@ set -e
 mkdir -p "$BOOTSTRAP_ENV/lib" "$BOOTSTRAP_ENV/bin" "$BOOTSTRAP_ENV/include"
 export PATH="$BOOTSTRAP_ENV/bin:$PATH"
 export LD_LIBRARY_PATH="$BOOTSTRAP_ENV/lib:$LD_LIBRARY_PATH"
-export LIBRARY_PATH="$BOOTSTRAP_ENV/lib:$LIBRARY_PATH"
-export CPATH="$BOOTSTRAP_ENV/include:$CPATH"
 
 tinx_bootstrap
 
