@@ -90,6 +90,15 @@ typedef struct repository {
 	char *url;
 } repository_t;
 
+typedef struct package_manager {
+	utils_vector_t dependencies_names;
+	utils_vector_t dependencies;
+	char *tool_name;
+	utils_vector_t installed;
+	utils_vector_t install;
+	utils_vector_t package;
+} package_manager_t;
+
 typedef struct site {
 	utils_vector_t sources;
 	utils_vector_t packages;
@@ -98,9 +107,9 @@ typedef struct site {
 	utils_vector_t included_files;
 	utils_vector_t imports;
 	author_t author;
+	package_manager_t package_manager;
 	char *name;
 	char *description;
-	char *package_manager;
 	char *artifact_url;
 } site_t;
 
