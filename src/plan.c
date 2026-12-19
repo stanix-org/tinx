@@ -212,7 +212,11 @@ static bool plan_add_package_package(plan_t *plan, package_t *package, int force
 	if (!plan_add_install_package(plan, package, force)) return false;
 
 	if (package->type == PACKAGE_HOST) {
-		warning("packaging host packages is currently not supported");
+		if (plan->config->site->package_manager.package.count <= 0) {
+			error("cannot package without a package manager");
+			return false;
+		}
+		// the build step already package
 		return true;
 	}
 
@@ -328,6 +332,7 @@ static const char *plan_get_value(plan_t *plan, const char *name, plan_get_var_t
 	if (!strcmp(name, "top")) return plan->config->site_dir;
 	if (!strcmp(name, "sources_dir")) return plan->config->source_dir;
 	if (!strcmp(name, "tools_dir")) return config_get_effective_tool_dir(plan->config);
+	if (!strcmp(name, "packages_dir")) return plan->config->package_dir;
 	if (!strcmp(name, "sysroot")) return config_get_effective_sysroot(plan->config);
 
 	return NULL;
@@ -423,6 +428,17 @@ static bool plan_get_package_tools_list(plan_t *plan, package_t *package, utils_
 error:
 	utils_vector_destroy(list);
 	return false;
+}
+
+static bool plan_get_package_manager_tools_list(plan_t *plan, utils_vector_t *list) {
+	utils_vector_init(list, sizeof(package_t *));
+
+	if (!plan_add_tools_to_list(plan, &plan->config->site->package_manager.dependencies, list)) {
+		utils_vector_destroy(list);
+		return false;
+	}
+
+	return true;
 }
 
 static bool plan_add_tool_subdir_to_path(plan_t *plan, package_t *tool, const char *subdir, utils_string_t *path) {
@@ -537,7 +553,7 @@ static const char *plan_get_source_var(plan_t *plan, const char *name, void *dat
 	source_t *source = data;
 	if (!strcmp(name, "source_dir")) return config_get_source_dir(plan->config, source, buf, buf_size);
 	if (!strcmp(name, "version")) return source->version;
-	if (!strcmp(name, "revision")) return source->revision;
+	if (!strcmp(name, "revision")) return source->revision ? source->revision : "0";
 	return NULL;
 }
 
@@ -683,16 +699,46 @@ static const char *plan_get_package_var(plan_t *plan, const char *name, void *da
 	package_t *package = data;
 	if (package->source && !strcmp(name, "source_dir")) return config_get_source_dir(plan->config, package->source, buf, buf_size);
 	if (!strcmp(name, "build_dir")) return config_get_package_build_dir(plan->config, package, buf, buf_size);
-	if (!strcmp(name, "version")) return package->source->version;
-	if (!strcmp(name, "revision")) return package->source->revision;
+	if (!strcmp(name, "package")) return package->name;
+	if (!strcmp(name, "version")) {
+		if (package->version) {
+			return package->version;
+		} else if (package->source && package->source->version) {
+			return package->source->version;
+		} else {
+			return "0.0.0";
+		}
+	}
+	if (!strcmp(name, "revision")) {
+		if (package->revision) {
+			return package->revision;
+		} else if (package->source && package->source->revision) {
+			return package->source->revision;
+		} else {
+			return "0";
+		}
+	}
 	if (!strcmp(name, "parallelism")) {
 		snprintf(buf, buf_size, "%ld", plan->config->parallelism ? plan->config->parallelism : os_get_nproc());
+		return buf;
+	}
+	if (!strcmp(name, "dependencies")) {
+		utils_vector_typed_foreach (char *, dependency, &package->dependencies_names) {
+			int ret = snprintf(buf, buf_size, "%s ", *dependency);
+			if (ret < 0 || buf_size <= (size_t)ret) {
+				buf_size = 0;
+			} else {
+				buf_size -= ret;
+				buf += ret;
+			}
+		}
+		snprintf(buf, buf_size, "");
 		return buf;
 	}
 	
 	switch (package->type) {
 	case PACKAGE_HOST:
-		if (!strcmp(name, "destdir")) return config_get_effective_sysroot(plan->config);
+		if (!strcmp(name, "destdir")) return config_get_package_dir(plan->config, package, buf, buf_size);
 		break;
 	case PACKAGE_TOOL:
 		if (!strcmp(name, "prefix")) return config_get_package_effective_tool_dir(plan->config, package, buf, buf_size);
@@ -705,6 +751,14 @@ static const char *plan_get_package_var(plan_t *plan, const char *name, void *da
 static bool plan_exec_package_commands(plan_t *plan, package_t *package, const char *default_cwd, utils_vector_t *commands) {
 	utils_vector_t tools;
 	if (!plan_get_package_tools_list(plan, package, &tools)) return false;
+	bool status = plan_exec_commands(plan, default_cwd, &tools, commands, plan_get_package_var, package);
+	utils_vector_destroy(&tools);
+	return status;
+}
+
+static bool plan_exec_package_manager_commands(plan_t *plan, package_t *package, const char *default_cwd, utils_vector_t *commands) {
+	utils_vector_t tools;
+	if (!plan_get_package_manager_tools_list(plan, &tools)) return false;
 	bool status = plan_exec_commands(plan, default_cwd, &tools, commands, plan_get_package_var, package);
 	utils_vector_destroy(&tools);
 	return status;
@@ -727,6 +781,19 @@ static bool plan_build_package(plan_t *plan, package_t *package) {
 	const char *build_dir = config_get_package_build_dir(plan->config, package, build_buf, sizeof(build_buf));
 
 	if (!plan_exec_package_commands(plan, package, build_dir, &package->build)) return false;
+
+	if (package->type == PACKAGE_HOST) {
+		// install to staging dir
+		char package_buf[PATH_MAX];
+		const char *package_dir = config_get_package_dir(plan->config, package, package_buf, sizeof(package_buf));
+		if (!os_mkdir_parents(package_dir)) return false;
+		if (!plan_exec_package_commands(plan, package, build_dir, &package->install)) return false;
+
+		// build the package with the package manager if necessary
+		if (plan->config->site->package_manager.package.count > 0) {
+			if (!plan_exec_package_manager_commands(plan, package, build_dir, &plan->config->site->package_manager.package)) return false;
+		}
+	}
 
 	char built_path[PATH_MAX];
 	snprintf(built_path, sizeof(built_path), "%s/.tinx-built", build_dir);
@@ -751,7 +818,15 @@ static bool plan_install_package_host(plan_t *plan, package_t *package) {
 	char build_buf[PATH_MAX];
 	const char *build_dir = config_get_package_build_dir(plan->config, package, build_buf, sizeof(build_buf));
 
-	if (!plan_exec_package_commands(plan, package, build_dir, &package->install)) return false;
+	if (plan->config->site->package_manager.install.count > 0) { 
+		// install the package with package manager
+		if (!plan_exec_package_manager_commands(plan, package, build_dir, &plan->config->site->package_manager.install)) return false;
+	} else {
+		// simply copy from staging
+		char package_buf[PATH_MAX];
+		const char *package_dir = config_get_package_dir(plan->config, package, package_buf, sizeof(package_buf));
+		if (!os_copy(package_dir, plan->config->sysroot)) return false;
+	}
 
 	char installed_path[PATH_MAX];
 	snprintf(installed_path, sizeof(installed_path), "%s/.tinx-installed", build_dir);
@@ -779,7 +854,7 @@ static bool plan_package_package_tool(plan_t *plan, package_t *package) {
 static bool plan_package_package(plan_t *plan, package_t *package) {
 	switch (package->type) {
 	case PACKAGE_HOST:
-		warning("packaging host packages is currently unsupported");
+		// the package should already be ready by stage built
 		return true;
 	case PACKAGE_TOOL:
 		return plan_package_package_tool(plan, package);
