@@ -103,10 +103,20 @@ static bool plan_add_prepare_source(plan_t *plan, source_t *source, int force) {
 	return plan_add_action(plan, ACTION_PREPARE, source->name, source);
 }
 
+static bool plan_install_package_manager(plan_t *plan) {
+	utils_vector_typed_foreach (package_t *, dependency, &plan->config->site->package_manager.dependencies) {
+		if (!plan_add_install_package(plan, *dependency, 0)) return false;
+	}
+	return true;
+}
+
 static bool plan_install_package_build_dependencies(plan_t *plan, package_t *package) {
 	utils_vector_typed_foreach (package_t *, build_dependency, &package->build_dependencies) {
 		if (!plan_add_install_package(plan, *build_dependency, 0)) return false;
 	}
+
+	// the package manager is a build dependency
+	if (package->type == PACKAGE_HOST && !plan_install_package_manager(plan)) return false;
 	return true;
 }
 
@@ -190,6 +200,7 @@ static bool plan_add_install_package(plan_t *plan, package_t *package, int force
 	}
 
 	if (!plan_install_package_build_dependencies(plan, package)) return false;
+	if (package->type == PACKAGE_HOST && !plan_install_package_manager(plan)) return false;
 	if (!plan_add_build_package(plan, package, force)) return false;
 	if (package->install.count == 0) return true;
 	return plan_add_action(plan, ACTION_INSTALL, package->name, package);
@@ -197,6 +208,7 @@ static bool plan_add_install_package(plan_t *plan, package_t *package, int force
 
 static bool plan_add_package_package(plan_t *plan, package_t *package, int force) {
 	if (plan_has_action(plan, ACTION_PACKAGE, package)) return true;
+	if (package->type == PACKAGE_HOST && !plan_install_package_manager(plan)) return false;
 	if (!plan_add_install_package(plan, package, force)) return false;
 
 	if (package->type == PACKAGE_HOST) {
@@ -214,6 +226,7 @@ static bool plan_add_pull_package(plan_t *plan, package_t *package, int force) {
 	if (plan_has_action(plan, ACTION_PULL, package)) return true;
 	if (plan_has_action(plan, ACTION_INSTALL, package)) return true;
 	if (!plan_force(ACTION_PULL, force) && plan_is_package_installed(plan, package)) return true;
+	if (package->type == PACKAGE_HOST && !plan_install_package_manager(plan)) return false;
 
 	if (package->type == PACKAGE_HOST) {
 		warning("pulling host packages is currently not supported");
@@ -668,7 +681,7 @@ static bool plan_prepare_source(plan_t *plan, source_t *source) {
 
 static const char *plan_get_package_var(plan_t *plan, const char *name, void *data, char *buf, size_t buf_size) {
 	package_t *package = data;
-	if (!strcmp(name, "source_dir")) return config_get_source_dir(plan->config, package->source, buf, buf_size);
+	if (package->source && !strcmp(name, "source_dir")) return config_get_source_dir(plan->config, package->source, buf, buf_size);
 	if (!strcmp(name, "build_dir")) return config_get_package_build_dir(plan->config, package, buf, buf_size);
 	if (!strcmp(name, "version")) return package->source->version;
 	if (!strcmp(name, "revision")) return package->source->revision;

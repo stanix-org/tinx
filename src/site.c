@@ -124,12 +124,20 @@ static parser_table_t repository_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("url",  offsetof(repository_t, url)),
 );
 
+static parser_table_t package_manager_table = PARSER_DEFINE_TABLE(
+	NULL,
+	sizeof(package_manager_t),
+	PARSER_FIELD_ARRAY("install",   offsetof(package_manager_t, install), PARSER_TABLE(&command_table)),
+	PARSER_FIELD_ARRAY("installed", offsetof(package_manager_t, installed), PARSER_TABLE(&command_table)),
+	PARSER_FIELD_ARRAY("package",   offsetof(package_manager_t, package), PARSER_TABLE(&command_table)),
+	PARSER_FIELD_STRING_ARRAY("dependencies", offsetof(package_manager_t, dependencies_names)),
+);
+
 static parser_table_t site_desc_table = PARSER_DEFINE_TABLE(
 	NULL,
 	sizeof(site_t),
 	PARSER_FIELD_STRING("name",            offsetof(site_t, name)),
 	PARSER_FIELD_STRING("description",     offsetof(site_t, description)),
-	PARSER_FIELD_STRING("package_manager", offsetof(site_t, package_manager)),
 	PARSER_FIELD_STRING("artifact_url",    offsetof(site_t, artifact_url)),
 	PARSER_FIELD_ARRAY("options",          offsetof(site_t, options),      PARSER_TABLE(&option_def_table)),
 	PARSER_FIELD_ARRAY("repositories",     offsetof(site_t, repositories), PARSER_TABLE(&repository_table)),
@@ -140,10 +148,11 @@ static parser_table_t site_desc_table = PARSER_DEFINE_TABLE(
 static parser_table_t site_table = PARSER_DEFINE_TABLE(
 	NULL,
 	sizeof(site_t),
-	PARSER_FIELD_TABLE("site",          0 /* the wole table itself*/,    &site_desc_table),
-	PARSER_FIELD_ARRAY("sources",       offsetof(site_t, sources),       PARSER_TABLE(&source_table)),
-	PARSER_FIELD_ARRAY("packages",      offsetof(site_t, packages),      PARSER_TABLE(&package_table)),
-	PARSER_FIELD_ARRAY("tools",         offsetof(site_t, packages),      PARSER_TABLE(&tool_table)),
+	PARSER_FIELD_TABLE("site",            0 /* the wole table itself*/,      &site_desc_table),
+	PARSER_FIELD_TABLE("package_manager", offsetof(site_t, package_manager), &package_manager_table),
+	PARSER_FIELD_ARRAY("sources",         offsetof(site_t, sources),       PARSER_TABLE(&source_table)),
+	PARSER_FIELD_ARRAY("packages",        offsetof(site_t, packages),      PARSER_TABLE(&package_table)),
+	PARSER_FIELD_ARRAY("tools",           offsetof(site_t, packages),      PARSER_TABLE(&tool_table)),
 );
 
 static void site_load_file(site_t *site, const char *path) {
@@ -284,6 +293,29 @@ static int site_check_package(site_t *site, package_t *package) {
 	return ret;
 }
 
+static int site_check_package_manager(site_t *site, package_manager_t *package_manager) {
+	int ret = 0;
+	utils_vector_typed_foreach (char *, dependency_name, &package_manager->dependencies_names) {
+		package_t *dependency = site_get_package(site, *dependency_name);
+		if (!dependency) {
+			error("unknown package '%s' as dependency for package manager", *dependency_name);
+			ret = -1;
+			continue;
+		}
+		utils_vector_push_back(&package_manager->dependencies, &dependency);
+	}
+	return ret;
+}
+
+static int package_manager_init(package_manager_t *package_manager) {
+	utils_vector_init(&package_manager->installed, sizeof(command_t));
+	utils_vector_init(&package_manager->install,   sizeof(command_t));
+	utils_vector_init(&package_manager->package,   sizeof(command_t));
+	utils_vector_init(&package_manager->dependencies, sizeof(package_t*));
+	string_vector_init(&package_manager->dependencies_names);
+	return 0;
+}
+
 site_t *site_load(const char *path) {
 	site_t *site = xzalloc(sizeof(site_t));
 
@@ -293,10 +325,10 @@ site_t *site_load(const char *path) {
 	utils_vector_init(&site->repositories,  sizeof(repository_t));
 	string_vector_init(&site->imports);
 	string_vector_init(&site->included_files);
-
+	package_manager_init(&site->package_manager);
+	
 	site_load_file(site, path);
 
-	// TODO : check the build systems
 	int ret = 0;
 	utils_vector_typed_foreach (source_t, source, &site->sources) {
 		if (site_check_source(site, source) < 0) ret = -1;
@@ -304,6 +336,8 @@ site_t *site_load(const char *path) {
 	utils_vector_typed_foreach (package_t, package, &site->packages) {
 		if (site_check_package(site, package) < 0) ret = -1;
 	}
+
+	if (site_check_package_manager(site, &site->package_manager) < 0) ret = -1;
 
 	if (ret == -1) exit(1);
 
@@ -366,6 +400,23 @@ static void package_destroy(package_t *package) {
 	free(package->source_name);
 }
 
+static void package_manager_destroy(package_manager_t *package_manager) {
+	utils_vector_typed_foreach (command_t, command, &package_manager->installed) {
+		command_destroy(command);
+	}
+	utils_vector_destroy(&package_manager->installed);
+	utils_vector_typed_foreach (command_t, command, &package_manager->install) {
+		command_destroy(command);
+	}
+	utils_vector_destroy(&package_manager->install);
+	utils_vector_typed_foreach (command_t, command, &package_manager->package) {
+		command_destroy(command);
+	}
+	utils_vector_destroy(&package_manager->package);
+	utils_vector_destroy(&package_manager->dependencies);
+	string_vector_destroy(&package_manager->dependencies_names);
+}
+
 static void option_def_destroy(option_def_t *option_def) {
 	free(option_def->name);
 	free(option_def->default_value);
@@ -390,6 +441,7 @@ void site_free(site_t *site) {
 		repository_destroy(repository);
 	}
 	author_destroy(&site->author);
+	package_manager_destroy(&site->package_manager);
 	utils_vector_destroy(&site->sources);
 	utils_vector_destroy(&site->packages);
 	utils_vector_destroy(&site->options);
