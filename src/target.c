@@ -28,3 +28,7 @@ bool target_list_add_package(target_list_t *list, package_t *package, int action
 bool target_list_add_source(target_list_t *list, source_t *source, int action, int force) {
 	return target_list_add(list, source, action, force);
 }
+
+bool target_list_add_task(target_list_t *list, task_t *task, int action) {
+	return target_list_add(list, task, action, 0);
+}

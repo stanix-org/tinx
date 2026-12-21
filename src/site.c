@@ -41,6 +41,14 @@ static void tool_constructor(void *ptr) {
 	utils_vector_init(&package->install, sizeof(command_t));
 }
 
+static void task_constructor(void *ptr) {
+	task_t *task = ptr;
+	string_vector_init(&task->dependencies_names);
+	utils_vector_init(&task->dependencies, sizeof(package_t*));
+	utils_vector_init(&task->task_dependencies, sizeof(task_t*));
+	utils_vector_init(&task->commands, sizeof(command_t));
+}
+
 static parser_table_t author_table = PARSER_DEFINE_TABLE(
 	NULL,
 	sizeof(author_t),
@@ -111,6 +119,14 @@ static parser_table_t tool_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING_ARRAY("dependencies",       offsetof(package_t,	dependencies_names)),
 );
 
+static parser_table_t task_table = PARSER_DEFINE_TABLE(
+	task_constructor,
+	sizeof(task_t),
+	PARSER_FIELD_STRING("name",               offsetof(task_t, name)),
+	PARSER_FIELD_ARRAY("commands",            offsetof(task_t, commands), PARSER_TABLE(&command_table)),
+	PARSER_FIELD_STRING_ARRAY("dependencies", offsetof(task_t, dependencies_names)),
+);
+
 static parser_table_t option_def_table = PARSER_DEFINE_TABLE(
 	NULL,
 	sizeof(option_def_t),
@@ -154,6 +170,7 @@ static parser_table_t site_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_ARRAY("sources",         offsetof(site_t, sources),       PARSER_TABLE(&source_table)),
 	PARSER_FIELD_ARRAY("packages",        offsetof(site_t, packages),      PARSER_TABLE(&package_table)),
 	PARSER_FIELD_ARRAY("tools",           offsetof(site_t, packages),      PARSER_TABLE(&tool_table)),
+	PARSER_FIELD_ARRAY("tasks",           offsetof(site_t, tasks),         PARSER_TABLE(&task_table)),
 );
 
 static void site_load_file(site_t *site, const char *path) {
@@ -294,6 +311,32 @@ static int site_check_package(site_t *site, package_t *package) {
 	return ret;
 }
 
+static int site_check_task(site_t *site, task_t *task) {
+	if (!task->name) {
+		error("tasks must have a name");
+		return -1;
+	}
+
+	int ret = 0;
+	
+	utils_vector_typed_foreach (char *, dependency_name, &task->dependencies_names) {
+		package_t *dependency = site_get_package(site, *dependency_name);
+		if (dependency) {
+			utils_vector_push_back(&task->dependencies, &dependency);
+			continue;
+		}
+		task_t *task_dependency = site_get_task(site, *dependency_name);
+		if (task_dependency) {
+			utils_vector_push_back(&task->task_dependencies, &task_dependency);
+			continue;
+		}
+		error("unknown package or task '%s' as dependency for task '%s'", *dependency_name, task->name);
+		ret = -1;
+		continue;
+	}
+	return ret;
+}
+
 static int site_check_package_manager(site_t *site, package_manager_t *package_manager) {
 	int ret = 0;
 	utils_vector_typed_foreach (char *, dependency_name, &package_manager->dependencies_names) {
@@ -322,6 +365,7 @@ site_t *site_load(const char *path) {
 
 	utils_vector_init(&site->sources,       sizeof(source_t));
 	utils_vector_init(&site->packages,      sizeof(package_t));
+	utils_vector_init(&site->tasks,         sizeof(task_t));
 	utils_vector_init(&site->options,       sizeof(option_def_t));
 	utils_vector_init(&site->repositories,  sizeof(repository_t));
 	string_vector_init(&site->imports);
@@ -336,6 +380,9 @@ site_t *site_load(const char *path) {
 	}
 	utils_vector_typed_foreach (package_t, package, &site->packages) {
 		if (site_check_package(site, package) < 0) ret = -1;
+	}
+	utils_vector_typed_foreach (task_t, task, &site->tasks) {
+		if (site_check_task(site, task) < 0) ret = -1;
 	}
 
 	if (site_check_package_manager(site, &site->package_manager) < 0) ret = -1;
@@ -401,6 +448,17 @@ static void package_destroy(package_t *package) {
 	free(package->source_name);
 }
 
+static void task_destroy(task_t *task) {
+	string_vector_destroy(&task->dependencies_names);
+	utils_vector_destroy(&task->dependencies);
+	utils_vector_destroy(&task->task_dependencies);
+	utils_vector_typed_foreach (command_t, command, &task->commands) {
+		command_destroy(command);
+	}
+	utils_vector_destroy(&task->commands);
+	free(task->name);
+}
+
 static void package_manager_destroy(package_manager_t *package_manager) {
 	utils_vector_typed_foreach (command_t, command, &package_manager->installed) {
 		command_destroy(command);
@@ -435,6 +493,9 @@ void site_free(site_t *site) {
 	utils_vector_typed_foreach (package_t, package, &site->packages) {
 		package_destroy(package);
 	}
+	utils_vector_typed_foreach (task_t, task, &site->tasks) {
+		task_destroy(task);
+	}
 	utils_vector_typed_foreach (option_def_t, option_def, &site->options) {
 		option_def_destroy(option_def);
 	}
@@ -445,6 +506,7 @@ void site_free(site_t *site) {
 	package_manager_destroy(&site->package_manager);
 	utils_vector_destroy(&site->sources);
 	utils_vector_destroy(&site->packages);
+	utils_vector_destroy(&site->tasks);
 	utils_vector_destroy(&site->options);
 	utils_vector_destroy(&site->repositories);
 	string_vector_destroy(&site->imports);
@@ -465,6 +527,15 @@ package_t *site_get_package(site_t *site, const char *name) {
 	utils_vector_typed_foreach (package_t, package, &site->packages) {
 		if (!strcmp(package->name, name)) {
 			return package;
+		}
+	}
+	return NULL;
+}
+
+task_t *site_get_task(site_t *site, const char *name) {
+	utils_vector_typed_foreach (task_t, task, &site->tasks) {
+		if (!strcmp(task->name, name)) {
+			return task;
 		}
 	}
 	return NULL;

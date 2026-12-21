@@ -30,6 +30,7 @@ void help(void) {
 	puts("build PACKAGE...         : build packages");
 	puts("install PACKAGE...       : install packages");
 	puts("package PACKAGE...       : pack packages");
+	puts("run TASK...              : run tasks");
 	puts("gc                       : clear caches and temporary files");
 }
 
@@ -79,6 +80,21 @@ static int do_package(config_t *config, int action, int argc, char **argv, int f
 			return 1;
 		}
 		if (!target_list_add_package(list, package, action, force)) return 1;
+	}
+	int ret = do_plan(list, dry_run);
+	target_list_free(list);
+	return ret;
+}
+
+static int do_task(config_t *config, int action, int argc, char **argv, bool dry_run) {
+	target_list_t *list = target_list_new(config);
+	for (int i = 0; i < argc; i++) {
+		task_t *task = site_get_task(config->site, argv[i]);
+		if (!task) {
+			error("unknown task '%s'", argv[i]);
+			return 1;
+		}
+		if (!target_list_add_task(list, task, action)) return 1;
 	}
 	int ret = do_plan(list, dry_run);
 	target_list_free(list);
@@ -252,6 +268,8 @@ int main(int argc, char **argv) {
 		return do_package(config, ACTION_PACKAGE, argc - i, &argv[i], force, dry_run);
 	} else if (!strcmp(command, "pull")) {
 		return do_package(config, ACTION_PULL, argc - i, &argv[i], force, dry_run);
+	} else if (!strcmp(command, "run")) {
+		return do_task(config, ACTION_RUN, argc - i, &argv[i], dry_run);
 	} else if (!strcmp(command, "gc")) {
 		return artifact_clear_cache(config);
 	} else {

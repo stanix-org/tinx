@@ -64,6 +64,14 @@ struct package {
 	int type;
 };
 
+typedef struct task {
+	utils_vector_t dependencies_names;
+	utils_vector_t dependencies;
+	utils_vector_t task_dependencies;
+	utils_vector_t commands;
+	char *name;
+} task_t;
+
 #define PACKAGE_TOOL 1
 #define PACKAGE_HOST 2
 
@@ -102,6 +110,7 @@ typedef struct package_manager {
 typedef struct site {
 	utils_vector_t sources;
 	utils_vector_t packages;
+	utils_vector_t tasks;
 	utils_vector_t options;
 	utils_vector_t repositories;
 	utils_vector_t included_files;
@@ -157,8 +166,9 @@ typedef struct target_list {
 target_list_t *target_list_new(config_t *config);
 void target_list_free(target_list_t *list);
 bool target_list_add(target_list_t *list, void *data, int action, int force);
-bool target_list_add_package(target_list_t *list, package_t *package, int action, int force);
 bool target_list_add_source(target_list_t *list, source_t *source, int action, int force);
+bool target_list_add_package(target_list_t *list, package_t *package, int action, int force);
+bool target_list_add_task(target_list_t *list, task_t *task, int action);
 
 typedef struct plan_var {
 	char *name;
@@ -247,6 +257,7 @@ site_t *site_load(const char *path);
 void site_free(site_t *site);
 source_t *site_get_source(site_t *site, const char *name);
 package_t *site_get_package(site_t *site, const char *name);
+task_t *site_get_task(site_t *site, const char *name);
 option_def_t *site_get_option_def(site_t *site, const char *name);
 const char *site_get_repository_url(site_t *site, const char *repository_name);
 

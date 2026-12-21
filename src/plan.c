@@ -240,6 +240,22 @@ static bool plan_add_pull_package(plan_t *plan, package_t *package, int force) {
 	return plan_add_action(plan, ACTION_PULL, package->name, package);
 }
 
+static bool plan_install_task_dependencies(plan_t *plan, task_t *task) {
+	utils_vector_typed_foreach (package_t *, dependency, &task->dependencies) {
+		if (!plan_add_install_package(plan, *dependency, 0)) return false;
+	}
+	return true;
+}
+
+static bool plan_add_run_task(plan_t *plan, task_t *task) {
+	if (plan_has_action(plan, ACTION_RUN, task)) return true;
+	if (!plan_install_task_dependencies(plan, task)) return false;
+	utils_vector_typed_foreach (task_t *, dependency, &task->task_dependencies) {
+		if (!plan_add_run_task(plan, *dependency)) return false;
+	}
+	return plan_add_action(plan, ACTION_RUN, task->name, task);
+}
+
 static bool plan_add_target(plan_t *plan, target_t *target) {
 	switch (target->action) {
 	case ACTION_FETCH:
@@ -260,6 +276,8 @@ static bool plan_add_target(plan_t *plan, target_t *target) {
 		return plan_add_package_package(plan, target->data, target->force);
 	case ACTION_PULL:
 		return plan_add_pull_package(plan, target->data, target->force);
+	case ACTION_RUN:
+		return plan_add_run_task(plan, target->data);
 	default:
 		return true;
 	}
@@ -298,6 +316,8 @@ static const char *action_to_string(int action) {
 		return "package";
 	case ACTION_PULL:
 		return "pull";
+	case ACTION_RUN:
+		return "run";
 	default:
 		return "unknown";
 	}
@@ -428,6 +448,17 @@ static bool plan_get_package_tools_list(plan_t *plan, package_t *package, utils_
 error:
 	utils_vector_destroy(list);
 	return false;
+}
+
+static bool plan_get_task_tools_list(plan_t *plan, task_t *task, utils_vector_t *list) {
+	utils_vector_init(list, sizeof(package_t *));
+
+	if (!plan_add_tools_to_list(plan, &task->dependencies, list)) {
+		utils_vector_destroy(list);
+		return false;
+	}
+
+	return true;
 }
 
 static bool plan_get_package_manager_tools_list(plan_t *plan, utils_vector_t *list) {
@@ -904,6 +935,18 @@ static bool plan_pull_package(plan_t *plan, package_t *package) {
 	}
 }
 
+static bool plan_exec_task_commands(plan_t *plan, task_t *task, const char *default_cwd, utils_vector_t *commands) {
+	utils_vector_t tools;
+	if (!plan_get_task_tools_list(plan, task, &tools)) return false;
+	bool status = plan_exec_commands(plan, default_cwd, &tools, commands, NULL, task);
+	utils_vector_destroy(&tools);
+	return status;
+}
+
+static bool plan_run_task(plan_t *plan, task_t *task) {
+	return plan_exec_task_commands(plan, task, NULL, &task->commands);
+}
+
 static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t index, size_t total) {
 	fprintf(stderr, "[%zu/%zu] %s %s\n", index + 1, total, action_to_string(plan_action->action), plan_action->subject);
 
@@ -926,6 +969,8 @@ static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t
 		return plan_package_package(plan, plan_action->data);
 	case ACTION_PULL:
 		return plan_pull_package(plan, plan_action->data);
+	case ACTION_RUN:
+		return plan_run_task(plan, plan_action->data);
 	default:
 		fprintf(stderr, "TODO : %s\n", action_to_string(plan_action->action));
 		return true;
