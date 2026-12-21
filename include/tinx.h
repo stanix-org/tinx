@@ -322,6 +322,14 @@ bool string_vector_push_back(utils_vector_t *vector, char *str);
 void string_vector_destroy(utils_vector_t *vector);
 bool string_vector_copy(utils_vector_t *dest, utils_vector_t *src);
 
+// crypto
+typedef struct sha256_hash {
+	uint32_t data[8];
+} sha256_hash_t;
+bool sha256_hash(FILE *file, sha256_hash_t *hash);
+int sha256_hash_print(char *buf, size_t buf_size, sha256_hash_t *hash);
+bool sha256_hash_check(sha256_hash_t *hash, const char *str);
+
 // os specific stuff
 bool os_touch(const char *path);
 bool os_dir_exist(const char *path);

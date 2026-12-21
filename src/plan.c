@@ -639,6 +639,25 @@ static bool plan_fetch_source(plan_t *plan, source_t *source) {
 			return false;
 		}
 		free(tar);
+		sha256_hash_t hash;
+		FILE *tar_file = xfopen(tar_path, "r");
+		if (!tar_file) return false;
+		if (!sha256_hash(tar_file, &hash)) {
+			error("failed to compute hash of '%s'", tar_path);
+			fclose(tar_file);
+			return false;
+		}
+		fclose(tar_file);
+		if (source->hash) {
+			if (!sha256_hash_check(&hash, source->hash)) {
+				error("tar for source '%s' did not match specified hash", source->name);
+				return false;
+			}
+		} else {
+			char buf[65];
+			sha256_hash_print(buf, sizeof(buf), &hash);
+			warning("got hash %s for source '%s'", buf, source->name);
+		}
 		break;
 	}
 
