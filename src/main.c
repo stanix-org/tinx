@@ -40,18 +40,7 @@ static int init(config_t *config) {
 
 static int check(config_t *config) {
 	// the parser already checked a lot of stuff
-	int ret = 0;
-	
-	// check patches
-	utils_vector_typed_foreach (source_t, source, &config->site->sources) {
-		utils_vector_typed_foreach (char *, patch_path, &source->patches) {
-			if (!file_exist(*patch_path)) {
-				error("patch '%s' of source '%s' does not exist", *patch_path, source->name);
-				ret = 1;
-			}
-		}
-	}
-	return ret;
+	return 0;
 }
 
 static int do_plan(target_list_t *list, bool dry_run) {

@@ -684,6 +684,23 @@ static bool plan_checkout_source(plan_t *plan, source_t *source) {
 	return os_touch(checked_path);
 }
 
+static bool plan_patch_source(plan_t *plan, source_t *source) {
+	char source_buf[PATH_MAX];
+	const char *source_dir = config_get_source_dir(plan->config, source, source_buf, sizeof(source_buf));
+
+	utils_vector_typed_foreach (char *, patch, &source->patches) {
+		char *path = plan_expand_source_string(plan, *patch, source);
+		if (!path) return false;
+		bool status = os_simple_exec(source_dir, "patch", "-ruN", "-f", "-p1", "-i", path, NULL);
+		free(path);
+		if (!status) return false;
+	}
+
+	char patched_path[PATH_MAX];
+	snprintf(patched_path, sizeof(patched_path), "%s/.tinx-patched", source_dir);
+	return os_touch(patched_path);
+}
+
 static bool plan_prepare_source(plan_t *plan, source_t *source) {
 	char source_buf[PATH_MAX];
 	const char *source_dir = config_get_source_dir(plan->config, source, source_buf, sizeof(source_buf));
@@ -895,6 +912,8 @@ static bool plan_action_execute(plan_t *plan, plan_action_t *plan_action, size_t
 		return plan_fetch_source(plan, plan_action->data);
 	case ACTION_CHECKOUT:
 		return plan_checkout_source(plan, plan_action->data);
+	case ACTION_PATCH:
+		return plan_patch_source(plan, plan_action->data);
 	case ACTION_PREPARE:
 		return plan_prepare_source(plan, plan_action->data);
 	case ACTION_CONFIGURE:

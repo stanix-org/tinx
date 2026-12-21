@@ -64,6 +64,7 @@ static parser_table_t source_table = PARSER_DEFINE_TABLE(
 	PARSER_FIELD_STRING("version",       offsetof(source_t, version)),
 	PARSER_FIELD_STRING("revision",      offsetof(source_t, revision)),
 	PARSER_FIELD_STRING("directory",     offsetof(source_t, dir)),
+	PARSER_FIELD_STRING("dir",           offsetof(source_t, dir)),
 	PARSER_FIELD_STRING("git",           offsetof(source_t, git)),
 	PARSER_FIELD_STRING("tag",           offsetof(source_t, tag)),
 	PARSER_FIELD_STRING("commit",        offsetof(source_t, commit)),
