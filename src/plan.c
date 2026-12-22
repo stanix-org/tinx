@@ -156,8 +156,10 @@ static bool plan_add_build_package(plan_t *plan, package_t *package, int force) 
 	if (!plan_install_package_dependencies(plan, package)) return false;
 	if (!plan_install_package_build_dependencies(plan, package)) return false;
 	if (!plan_add_configure_package(plan, package, force)) return false;
-	if (package->build.count == 0) return true;
-	return plan_add_action(plan, ACTION_BUILD, package->name, package);
+	if (package->build.count > 0 || (package->install.count > 0 && package->type == PACKAGE_HOST)) {
+		return plan_add_action(plan, ACTION_BUILD, package->name, package);
+	}
+	return true;
 }
 
 static bool plan_is_package_installed(plan_t *plan, package_t *package) {
@@ -896,6 +898,7 @@ static bool plan_install_package_host(plan_t *plan, package_t *package) {
 		// simply copy from staging
 		char package_buf[PATH_MAX];
 		const char *package_dir = config_get_package_dir(plan->config, package, package_buf, sizeof(package_buf));
+		if (!os_mkdir_parents(package_dir)) return false;
 		if (!os_copy(package_dir, plan->config->sysroot)) return false;
 	}
 

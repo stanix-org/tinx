@@ -204,7 +204,7 @@ static bool copy_symlink(const char *source, const char *dest) {
 bool os_copy(const char *source, const char *dest) {
 	struct stat st;
 	if (lstat(source, &st) < 0) {
-		error("%s : %d", source, strerror(errno));
+		error("%s : %s", source, strerror(errno));
 		return false;
 	}
 
