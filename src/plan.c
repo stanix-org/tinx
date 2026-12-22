@@ -848,6 +848,7 @@ static bool plan_build_package(plan_t *plan, package_t *package) {
 	char build_buf[PATH_MAX];
 	const char *build_dir = config_get_package_build_dir(plan->config, package, build_buf, sizeof(build_buf));
 
+	if (!os_mkdir_parents(build_dir)) return false;
 	if (!plan_exec_package_commands(plan, package, build_dir, &package->build)) return false;
 
 	if (package->type == PACKAGE_HOST) {
@@ -875,6 +876,8 @@ static bool plan_install_package_tool(plan_t *plan, package_t *package) {
 	char tool_buf[PATH_MAX];
 	const char *tool_dir = config_get_package_tool_dir(plan->config, package, tool_buf, sizeof(tool_buf));
 
+	if (!os_mkdir_parents(build_dir)) return false;
+	if (!os_mkdir_parents(tool_dir)) return false;
 	if (!plan_exec_package_commands(plan, package, build_dir, &package->install)) return false;
 
 	char installed_path[PATH_MAX];
