@@ -350,6 +350,7 @@ static const char *plan_get_value(plan_t *plan, const char *name, plan_get_var_t
 	if (option_def) return option_def->default_value;
 
 	if (!strcmp(name, "top")) return plan->config->site_dir;
+	if (!strcmp(name, "builds_dir")) return plan->config->build_dir;
 	if (!strcmp(name, "sources_dir")) return plan->config->source_dir;
 	if (!strcmp(name, "tools_dir")) return config_get_effective_tool_dir(plan->config);
 	if (!strcmp(name, "packages_dir")) return plan->config->package_dir;

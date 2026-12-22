@@ -4,6 +4,7 @@
 #include <libutils/vector.h>
 #include <toml/toml.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 typedef struct source source_t;
 typedef struct package package_t;
