@@ -122,7 +122,7 @@ static bool copy_file(const char *source, const char *dest) {
 		return false;
 	}
 
-	FILE *dst = fopen(dest, "r");
+	FILE *dst = fopen(dest, "w");
 	if (!dst) {
 		fclose(src);
 		error("%s : %d", dest, strerror(errno));
@@ -167,7 +167,7 @@ error:
 
 
 static bool copy_dir(const char *source, const char *dest) {
-	if (!os_mkdir(dest)) return false;
+	if (!os_mkdir_parents(dest)) return false;
 
 	DIR *dir = opendir(source);
 	if (!dir) {
@@ -203,7 +203,7 @@ static bool copy_symlink(const char *source, const char *dest) {
 
 bool os_copy(const char *source, const char *dest) {
 	struct stat st;
-	if (stat(source, &st) < 0) {
+	if (lstat(source, &st) < 0) {
 		error("%s : %d", source, strerror(errno));
 		return false;
 	}
